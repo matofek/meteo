@@ -1,0 +1,10 @@
+astrometeo-ke/
+├── .github/workflows/
+│   ├── pages.yml          (už je v zipe – publikuje web)
+│   └── fetch-aladin.yml   (nový – ťahá dáta zo SHMÚ)
+├── scripts/
+│   └── fetch_aladin.py    (nový – dekóduje GRIB do JSON)
+├── css/
+├── js/
+├── index.html
+└── ...
