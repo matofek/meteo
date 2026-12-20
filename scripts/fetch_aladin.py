@@ -15,7 +15,8 @@ from urllib3.util.retry import Retry
 BASE_URL = "https://opendata.shmu.sk/meteorology/weather/nwp/aladin/sk/4.5km/"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 MAX_HOURS = 72
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+MISSING_THRESHOLD = 9000.0
 
 LOCATIONS = {
     "kosice": {"name": "Košice", "lat": 48.7164, "lon": 21.2611},
@@ -26,14 +27,14 @@ LOCATIONS = {
     "poprad": {"name": "Poprad", "lat": 49.0614, "lon": 20.2979},
 }
 
-# Ľahká veterná mriežka pre východné Slovensko (pre WindModule)
-WIND_LATS = [48.35, 48.60, 48.85, 49.10, 49.35]
-WIND_LONS = [19.80, 20.25, 20.70, 21.15, 21.60, 22.05]
+# Veterná mriežka pre východné a stredovýchodné Slovensko (body mimo SK masky budú null)
+WIND_LATS = [48.40, 48.60, 48.80, 49.00, 49.20, 49.40]
+WIND_LONS = [19.80, 20.20, 20.60, 21.00, 21.40, 21.80, 22.20]
 
 
 def make_session() -> requests.Session:
     session = requests.Session()
-    session.headers.update({"User-Agent": "AstroMeteo-KE/3.0 (+GitHubActions)"})
+    session.headers.update({"User-Agent": "AstroMeteo-KE/4.0 (+GitHubActions)"})
     retry = Retry(
         total=4,
         connect=4,
@@ -51,11 +52,14 @@ def make_session() -> requests.Session:
 SESSION = make_session()
 
 
+def is_valid(val: float | None) -> bool:
+    return val is not None and not math.isnan(val) and abs(val) < MISSING_THRESHOLD
+
+
 def fetch_with_retry(url: str, params: dict | None = None, timeout: int = 45, attempts: int = 5) -> requests.Response:
     last_err = None
     for attempt in range(1, attempts + 1):
         try:
-            # Pri opakovanom pokuse vynútime nové TCP spojenie (obíde mŕtvy Keep-Alive socket)
             headers = {"Connection": "close"} if attempt > 1 else None
             resp = SESSION.get(url, params=params, headers=headers, timeout=timeout)
             resp.raise_for_status()
@@ -89,12 +93,12 @@ def find_latest_run() -> tuple[str, str, list[str]]:
     raise RuntimeError("Nenašiel sa žiadny kompletný beh modelu ALADIN.")
 
 
-def fetch_surface_dewpoint_fallback(lat: float, lon: float) -> dict[str, tuple[int | None, float | None]]:
-    """Doplnok (cesta č. 2): prízemná 2m vlhkosť a rosný bod, keďže SHMÚ GRIB má RH len od 925 hPa."""
+def fetch_surface_rh_fallback(lat: float, lon: float) -> dict[str, int | None]:
+    """Doplnok (cesta č. 2): len 2m relatívna vlhkosť, rosný bod počítame z teploty ALADINa."""
     params = {
         "latitude": lat,
         "longitude": lon,
-        "hourly": "relative_humidity_2m,dew_point_2m",
+        "hourly": "relative_humidity_2m",
         "timezone": "UTC",
         "past_days": 1,
         "forecast_days": 4,
@@ -104,17 +108,22 @@ def fetch_surface_dewpoint_fallback(lat: float, lon: float) -> dict[str, tuple[i
         hourly = resp.json().get("hourly", {})
         times = hourly.get("time", [])
         rhs = hourly.get("relative_humidity_2m", [])
-        dps = hourly.get("dew_point_2m", [])
         out = {}
-        for t_str, rh_v, dp_v in zip(times, rhs, dps):
+        for t_str, rh_v in zip(times, rhs):
             key = f"{t_str}:00Z" if len(t_str) == 16 else t_str
-            rh_clean = int(round(rh_v)) if rh_v is not None else None
-            dp_clean = round(float(dp_v), 1) if dp_v is not None else None
-            out[key] = (rh_clean, dp_clean)
+            out[key] = int(round(rh_v)) if rh_v is not None else None
         return out
     except Exception as exc:
-        print(f"Varovanie: Nepodarilo sa stiahnuť doplnkový 2m rosný bod ({lat}, {lon}): {exc}")
+        print(f"Varovanie: Nepodarilo sa stiahnuť doplnkovú 2m vlhkosť ({lat}, {lon}): {exc}")
         return {}
+
+
+def calc_dew_point(temp_c: float, rh: float) -> float:
+    rh_c = max(1.0, min(100.0, float(rh)))
+    a, b = 17.625, 243.04
+    gamma = math.log(rh_c / 100.0) + (a * temp_c) / (b + temp_c)
+    dp = (b * gamma) / (a - gamma)
+    return round(min(temp_c, dp), 1)
 
 
 def normalize_cloud(val: float) -> int:
@@ -122,11 +131,14 @@ def normalize_cloud(val: float) -> int:
     return int(round(max(0.0, min(100.0, pct))))
 
 
-def build_index_map(lats: np.ndarray, lons: np.ndarray) -> tuple[dict[str, int], list[dict]]:
+def build_index_map(lats: np.ndarray, lons: np.ndarray, vals: np.ndarray) -> tuple[dict[str, int], list[dict]]:
+    valid_mask = np.abs(vals) < MISSING_THRESHOLD
+
     loc_idx = {}
     for key, loc in LOCATIONS.items():
         d2 = (lats - loc["lat"]) ** 2 + (lons - loc["lon"]) ** 2
-        loc_idx[key] = int(np.argmin(d2))
+        d2_valid = np.where(valid_mask, d2, np.inf)
+        loc_idx[key] = int(np.argmin(d2_valid))
 
     wind_idx = []
     for lat in WIND_LATS:
@@ -210,9 +222,8 @@ def main() -> None:
             selected_files.append((int(m.group(1)), fname))
     selected_files.sort()
 
-    # Doplnkový 2m rosný bod a RH pre cestu č. 2
-    dew_fallback = {
-        k: fetch_surface_dewpoint_fallback(loc["lat"], loc["lon"])
+    rh_fallback = {
+        k: fetch_surface_rh_fallback(loc["lat"], loc["lon"])
         for k, loc in LOCATIONS.items()
     }
 
@@ -221,7 +232,6 @@ def main() -> None:
     times_utc = []
     series = {k: [] for k in LOCATIONS}
     wind_frames = []
-    tp_meta = {}
 
     with tempfile.TemporaryDirectory() as tmpdir:
         for i, (step_h, fname) in enumerate(selected_files):
@@ -229,7 +239,6 @@ def main() -> None:
             r = fetch_with_retry(run_url + fname, timeout=45)
             grb_path.write_bytes(r.content)
 
-            # Šetríme server SHMÚ malou pauzou medzi súbormi
             if i + 1 < len(selected_files):
                 time.sleep(0.15)
 
@@ -251,31 +260,32 @@ def main() -> None:
                         level_type = str(eccodes.codes_get(gid, "typeOfLevel"))
                         level = int(eccodes.codes_get(gid, "level"))
 
-                        if short == "tp" and step_h == 1 and not tp_meta:
-                            for key in ("units", "stepType", "stepRange"):
-                                try:
-                                    tp_meta[key] = str(eccodes.codes_get(gid, key))
-                                except Exception:
-                                    tp_meta[key] = None
-
                         field = classify_message(short, level_type, level)
                         if field is None:
                             continue
 
+                        vals = eccodes.codes_get_array(gid, "values")
                         if loc_idx is None:
                             lats = eccodes.codes_get_array(gid, "latitudes")
                             lons = eccodes.codes_get_array(gid, "longitudes")
-                            loc_idx, wind_idx = build_index_map(lats, lons)
+                            loc_idx, wind_idx = build_index_map(lats, lons, vals)
 
-                        vals = eccodes.codes_get_array(gid, "values")
                         for k, idx in loc_idx.items():
-                            raw_loc[k][field] = float(vals[idx])
+                            v = float(vals[idx])
+                            if is_valid(v):
+                                raw_loc[k][field] = v
 
                         if step_h <= 24 and step_h % 3 == 0:
                             if field == "u10":
-                                wind_u = [round(float(vals[w["idx"]]), 1) for w in wind_idx]
+                                wind_u = [
+                                    round(float(vals[w["idx"]]), 1) if is_valid(float(vals[w["idx"]])) else None
+                                    for w in wind_idx
+                                ]
                             elif field == "v10":
-                                wind_v = [round(float(vals[w["idx"]]), 1) for w in wind_idx]
+                                wind_v = [
+                                    round(float(vals[w["idx"]]), 1) if is_valid(float(vals[w["idx"]])) else None
+                                    for w in wind_idx
+                                ]
                     finally:
                         eccodes.codes_release(gid)
 
@@ -315,7 +325,11 @@ def main() -> None:
                 else:
                     ch = None
 
-                rh2m, dp2m = dew_fallback[k].get(valid_iso, (None, None))
+                rh2m = rh_fallback[k].get(valid_iso)
+                dp2m = calc_dew_point(temp_c, rh2m) if (temp_c is not None and rh2m is not None) else None
+
+                # SHMÚ ALADIN zapisuje tp priamo ako 1-hodinový úhrn v mm
+                pr_mm = round(max(0.0, d["precip"]), 2) if "precip" in d else 0.0
 
                 series[k].append({
                     "t": temp_c,
@@ -329,7 +343,7 @@ def main() -> None:
                     "cl": cl,
                     "cm": cm,
                     "ch": ch,
-                    "pr_raw": round(d["precip"], 5) if "precip" in d else None,
+                    "pr": pr_mm,
                     "cape": int(round(d["cape"])) if "cape" in d else None,
                     "jet": jet,
                     "shear": shear,
@@ -338,26 +352,13 @@ def main() -> None:
                     "rh250": int(round(d["rh250"])) if "rh250" in d else None,
                 })
 
-    is_accum = tp_meta.get("stepType") == "accum"
-    for k in LOCATIONS:
-        prev_raw = 0.0
-        for row in series[k]:
-            raw = row["pr_raw"]
-            if raw is None:
-                row["pr"] = 0.0
-                continue
-            delta = max(0.0, raw - prev_raw) if is_accum else max(0.0, raw)
-            prev_raw = raw
-            row["pr"] = round(delta * 1000.0, 2) if tp_meta.get("units") == "m" else round(delta, 2)
-
     payload = {
         "schema_version": SCHEMA_VERSION,
         "source": "SHMÚ ALADIN 4.5 km (CC BY 4.0)",
-        "dew_point_source": "Open-Meteo (doplnok pre 2m rosný bod a RH)",
+        "dew_point_source": "Výpočet z teploty ALADIN + 2m RH (Open-Meteo)",
         "run_id": run_id,
         "run_utc": run_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "tp_meta": tp_meta,
         "times_utc": times_utc,
         "locations": {k: {**LOCATIONS[k], "hourly": series[k]} for k in LOCATIONS},
         "wind_grid": {
@@ -371,7 +372,7 @@ def main() -> None:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    print(f"Hotovo v{SCHEMA_VERSION}! Beh {run_id}, hodín: {len(times_utc)}, tp_meta: {tp_meta}")
+    print(f"Hotovo v{SCHEMA_VERSION}! Beh {run_id}, hodín: {len(times_utc)}")
 
 
 if __name__ == "__main__":
