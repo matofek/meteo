@@ -1,151 +1,94 @@
 import { RAD, DEG, SYNODIC_MONTH, state } from './config.js';
-import { formatTimeHM, formatDateShort } from './ui.js';
-import { toDaysJ2000, getSunPosition } from './astro.js';
 
-export function getMoonPosition(date, lat, lon) {
-    const d = toDaysJ2000(date);
+// Referenčný nov: 6. január 2000 18:14 UTC
+const REF_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+
+function getMoonPhaseInfo(date) {
+    const daysSince = (date.getTime() - REF_NEW_MOON_MS) / 86400000;
+    const age = ((daysSince % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
+    const phase = age / SYNODIC_MONTH; // 0 = nov, 0.5 = spln
+    const illum = Math.round(((1 - Math.cos(phase * 2 * Math.PI)) / 2) * 100);
+
+    let name = 'Nov';
+    if (phase < 0.03 || phase >= 0.97) name = 'Nov';
+    else if (phase < 0.22) name = 'Dorastajúci kosák';
+    else if (phase < 0.28) name = 'Prvá štvrť';
+    else if (phase < 0.47) name = 'Dorastajúci mesiac';
+    else if (phase < 0.53) name = 'Spln';
+    else if (phase < 0.72) name = 'Ubúdajúci mesiac';
+    else if (phase < 0.78) name = 'Posledná štvrť';
+    else name = 'Ubúdajúci kosák';
+
+    return { age, phase, illum, name };
+}
+
+function getMoonAltitudeDeg(date, lat, lon) {
+    // Kompaktná geocentrická poloha Mesiaca (presnosť ~1-2°, dostatočná na indikáciu nad/pod obzorom)
+    const d = (date.getTime() / 86400000 + 2440587.5) - 2451545.0;
     const L = (218.316 + 13.176396 * d) * RAD;
     const M = (134.963 + 13.064993 * d) * RAD;
     const F = (93.272 + 13.229350 * d) * RAD;
 
-    const eclLon = L + 6.289 * RAD * Math.sin(M);
-    const eclLat = 5.128 * RAD * Math.sin(F);
+    const lonEcl = L + 6.289 * RAD * Math.sin(M);
+    const latEcl = 5.128 * RAD * Math.sin(F);
     const eps = 23.4397 * RAD;
 
-    const dec = Math.asin(Math.sin(eclLat) * Math.cos(eps) + Math.cos(eclLat) * Math.sin(eps) * Math.sin(eclLon));
-    const ra = Math.atan2(Math.sin(eclLon) * Math.cos(eps) - Math.tan(eclLat) * Math.sin(eps), Math.cos(eclLon));
-    const gmst = (280.16 + 360.9856235 * d) * RAD;
-    const H = gmst + lon * RAD - ra;
-    const phi = lat * RAD;
+    const ra = Math.atan2(Math.sin(lonEcl) * Math.cos(eps) - Math.tan(latEcl) * Math.sin(eps), Math.cos(lonEcl));
+    const dec = Math.asin(Math.sin(latEcl) * Math.cos(eps) + Math.cos(latEcl) * Math.sin(eps) * Math.sin(lonEcl));
 
-    const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
-    return { altitudeDeg: alt * DEG, eclipticLonRad: eclLon };
+    const gmst = (280.46061837 + 360.98564736629 * d) % 360;
+    const lmst = (gmst + lon) * RAD;
+    const ha = lmst - ra;
+    const latR = lat * RAD;
+    const sinAlt = Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(ha);
+    return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * DEG;
 }
 
-export function getMoonPhaseInfo(date) {
-    const sun = getSunPosition(date, 0, 0);
-    const moon = getMoonPosition(date, 0, 0);
-    let diff = (moon.eclipticLonRad - sun.eclipticLonRad) % (2 * Math.PI);
-    if (diff < 0) diff += 2 * Math.PI;
-
-    const phase = diff / (2 * Math.PI);
-    const illumination = (1 - Math.cos(diff)) / 2;
-    const ageDays = phase * SYNODIC_MONTH;
-
-    let name = 'Nov';
-    if (phase < 0.03 || phase >= 0.97) name = 'Nov';
-    else if (phase < 0.22) name = 'Dorastajúci kosáčik';
-    else if (phase < 0.28) name = 'Prvá štvrť';
-    else if (phase < 0.47) name = 'Dorastajúci Mesiac';
-    else if (phase < 0.53) name = 'Spln';
-    else if (phase < 0.72) name = 'Ubúdajúci Mesiac';
-    else if (phase < 0.78) name = 'Posledná štvrť';
-    else name = 'Ubúdajúci kosáčik';
-
-    return { phase, illumination, ageDays, name };
-}
-
-function findNextLunarPhase(fromDate, targetPhase) {
-    const cur = getMoonPhaseInfo(fromDate).phase;
-    let deltaPhase = targetPhase - cur;
-    if (deltaPhase <= 0.002) deltaPhase += 1;
-
-    let estMs = fromDate.getTime() + deltaPhase * SYNODIC_MONTH * 86400000;
-    for (let i = 0; i < 6; i++) {
-        const p = getMoonPhaseInfo(new Date(estMs)).phase;
-        let err = targetPhase - p;
-        if (err > 0.5) err -= 1;
-        if (err < -0.5) err += 1;
-        estMs += err * SYNODIC_MONTH * 86400000;
-    }
-    return new Date(estMs);
-}
-
-function findMoonRiseSet(date, lat, lon) {
-    const start = new Date(date);
-    start.setHours(0, 0, 0, 0);
-    const startMs = start.getTime();
-    const endMs = startMs + 24 * 3600000;
-    const stepMs = 10 * 60 * 1000;
-    const horizonDeg = 0.133;
-
-    let rise = null, set = null;
-    let prevT = startMs;
-    let prevAlt = getMoonPosition(new Date(prevT), lat, lon).altitudeDeg - horizonDeg;
-
-    for (let t = startMs + stepMs; t <= endMs; t += stepMs) {
-        const curAlt = getMoonPosition(new Date(t), lat, lon).altitudeDeg - horizonDeg;
-        if (prevAlt < 0 && curAlt >= 0 && !rise) {
-            rise = new Date(prevT + (-prevAlt / (curAlt - prevAlt)) * stepMs);
-        } else if (prevAlt > 0 && curAlt <= 0 && !set) {
-            set = new Date(prevT + (prevAlt / (prevAlt - curAlt)) * stepMs);
-        }
-        prevT = t;
-        prevAlt = curAlt;
-    }
-    return { rise, set };
-}
-
-function renderMoonSVG(phase) {
-    const svg = document.getElementById('moon-svg');
-    if (!svg) return;
-    const r = 42, cx = 50, cy = 50;
-    const waxing = phase <= 0.5;
+function renderMoonSvg(phase) {
+    const r = 20;
+    const cx = 24, cy = 24;
     const rx = Math.abs(Math.cos(phase * 2 * Math.PI)) * r;
+    const waxing = phase <= 0.5;
+    const litRight = waxing;
+    const sweepOuter = litRight ? 1 : 0;
+    const gibbous = phase > 0.25 && phase < 0.75;
+    const sweepInner = gibbous ? sweepOuter : (1 - sweepOuter);
 
-    let litPath = '';
-    if (phase < 0.015 || phase > 0.985) {
-        litPath = '';
-    } else if (Math.abs(phase - 0.5) < 0.015) {
-        litPath = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#e2e8f0" />`;
-    } else if (waxing) {
-        const sweepTerm = phase < 0.25 ? 0 : 1;
-        litPath = `<path d="M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} A ${rx.toFixed(2)} ${r} 0 0 ${sweepTerm} ${cx} ${cy - r} Z" fill="#e2e8f0" />`;
-    } else {
-        const sweepTerm = phase < 0.75 ? 0 : 1;
-        litPath = `<path d="M ${cx} ${cy - r} A ${r} ${r} 0 0 0 ${cx} ${cy + r} A ${rx.toFixed(2)} ${r} 0 0 ${sweepTerm} ${cx} ${cy - r} Z" fill="#e2e8f0" />`;
-    }
+    const pathD = `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweepOuter} ${cx} ${cy + r} A ${rx.toFixed(2)} ${r} 0 0 ${sweepInner} ${cx} ${cy - r} Z`;
 
-    svg.innerHTML = `
-        <defs><clipPath id="moon-clip"><circle cx="${cx}" cy="${cy}" r="${r}" /></clipPath></defs>
-        <circle cx="${cx}" cy="${cy}" r="${r}" fill="#141c2b" stroke="#334155" stroke-width="1.5" />
-        <g clip-path="url(#moon-clip)">
-            ${litPath}
-            <circle cx="38" cy="36" r="8" fill="#0f172a" fill-opacity="0.14" />
-            <circle cx="62" cy="48" r="10" fill="#0f172a" fill-opacity="0.12" />
-            <circle cx="46" cy="64" r="6" fill="#0f172a" fill-opacity="0.13" />
-            <circle cx="58" cy="30" r="5" fill="#0f172a" fill-opacity="0.1" />
-        </g>
+    return `
+        <svg class="w-12 h-12 shrink-0" viewBox="0 0 48 48">
+            <circle cx="${cx}" cy="${cy}" r="${r}" fill="#0f172a" stroke="#334155" stroke-width="1.5"/>
+            <path d="${pathD}" fill="#fef08a" fill-opacity="0.92"/>
+        </svg>
     `;
 }
 
 export function updateMoonSection() {
     const now = new Date();
-    const { name, lat, lon } = state.currentLoc;
-    const info = getMoonPhaseInfo(now);
-    const pos = getMoonPosition(now, lat, lon);
-    const { rise, set } = findMoonRiseSet(now, lat, lon);
+    const { age, phase, illum, name } = getMoonPhaseInfo(now);
+    const alt = getMoonAltitudeDeg(now, state.currentLoc.lat, state.currentLoc.lon);
 
-    renderMoonSVG(info.phase);
-    document.getElementById('moon-subtitle').textContent = `${name} • ${lat.toFixed(2)}°N ${lon.toFixed(2)}°E`;
-    document.getElementById('moon-phase-name').textContent = info.name;
-    document.getElementById('moon-illum').textContent = `${Math.round(info.illumination * 100)}%`;
-    document.getElementById('moon-age').textContent = info.ageDays.toFixed(1);
-    document.getElementById('moon-alt').textContent = `${pos.altitudeDeg.toFixed(1)}°`;
-    document.getElementById('moon-rise').textContent = rise ? formatTimeHM(rise) : 'Nevychádza';
-    document.getElementById('moon-set').textContent = set ? formatTimeHM(set) : 'Nezapadá';
+    const svgWrap = document.getElementById('moon-svg-wrap');
+    if (svgWrap) svgWrap.innerHTML = renderMoonSvg(phase);
 
-    const badge = document.getElementById('moon-horizon-badge');
-    if (pos.altitudeDeg > 0) {
-        badge.textContent = 'Nad obzorom';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300';
-    } else {
-        badge.textContent = 'Pod obzorom';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300';
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('val-moon-phase', name);
+    setTxt('val-moon-illum', `${illum}%`);
+    setTxt('val-moon-age', `Vek: ${age.toFixed(1)} d`);
+    setTxt('val-moon-alt', alt >= 0 ? `Nad obzorom (${alt.toFixed(0)}°)` : `Pod obzorom (${alt.toFixed(0)}°)`);
+
+    const impactEl = document.getElementById('val-moon-impact');
+    if (impactEl) {
+        if (alt < -2 || illum <= 15) {
+            impactEl.textContent = 'Ideálne pre LRGB / galaxie';
+            impactEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
+        } else if (illum <= 55) {
+            impactEl.textContent = 'Mierny svit (OK s filtrami)';
+            impactEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
+        } else {
+            impactEl.textContent = 'Silný svit – radšej Hα / OIII';
+            impactEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300';
+        }
     }
-
-    document.getElementById('phase-date-new').textContent = formatDateShort(findNextLunarPhase(now, 0));
-    document.getElementById('phase-date-first').textContent = formatDateShort(findNextLunarPhase(now, 0.25));
-    document.getElementById('phase-date-full').textContent = formatDateShort(findNextLunarPhase(now, 0.5));
-    document.getElementById('phase-date-last').textContent = formatDateShort(findNextLunarPhase(now, 0.75));
 }

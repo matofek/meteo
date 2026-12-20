@@ -21,8 +21,7 @@ function onLocationChanged() {
     updateMapMarker();
     updateMoonSection();
     updateTwilightCard();
-    fetchWeather();
-    fetchJetStream();
+    fetchWeather(false);
     WindModule.updateHudFromCurrent(state.latestCurrentWeather);
 }
 
@@ -91,13 +90,14 @@ function bindEvents() {
         navigator.geolocation.getCurrentPosition(
             pos => {
                 state.currentLoc = {
+                    key: null,
                     name: 'Moja poloha',
                     lat: pos.coords.latitude,
                     lon: pos.coords.longitude
                 };
                 setPresetActive(null);
                 onLocationChanged();
-                showBanner('Poloha bola aktualizovaná.', 'success');
+                showBanner('Poloha bola aktualizovaná (použitý najbližší bod ALADIN).', 'success');
             },
             () => showBanner('Nepodarilo sa získať GPS polohu (povoľte oprávnenie).', 'error'),
             { timeout: 8000 }
@@ -109,15 +109,13 @@ function bindEvents() {
         buildShmuSequence();
         updateMoonSection();
         updateTwilightCard();
-        fetchWeather();
+        fetchWeather(true);
         fetchRainViewer();
-        fetchJetStream();
         fetchKpIndex();
-        WindModule.fetchGrid(true);
         if (!document.getElementById('view-shmu-obl').classList.contains('hidden')) {
             showShmuFrame(getShmuIndex());
         }
-        showBanner('Obnovujem všetky meteorologické a astro dáta...', 'info');
+        showBanner('Obnovujem dáta SHMÚ ALADIN, radar a astro výpočty...', 'info');
     });
 
     // Nočný červený režim
@@ -176,12 +174,13 @@ function bindEvents() {
 initShmuSavedUrl();
 initForecastControls();
 bindEvents();
+setPresetActive('kosice');
 const mapInstance = initMap();
 WindModule.init(mapInstance);
 buildShmuSequence();
 updateMoonSection();
 updateTwilightCard();
-fetchWeather();
+fetchWeather(false);
 fetchRainViewer();
 fetchJetStream();
 fetchKpIndex();

@@ -1,53 +1,15 @@
-# AstroMeteo KE
+# AstroMeteo KE (SHMÚ ALADIN 4.5 km)
 
-Modulárna webová aplikácia (PWA) pre počasie, radar, vietor, SHMÚ ALADIN oblačnosť a astrofotografiu pre Košice a východné Slovensko.
+Astronomická a meteorologická PWA aplikácia pre východné Slovensko (Košice, Idka, Kojšovská hoľa, Prešov, Svidník, Poprad).
 
-## Štruktúra projektu
-
-```text
-astrometeo-ke/
-├── index.html                  # Čistá HTML štruktúra
-├── manifest.json               # PWA manifest (Pridať na plochu v mobile)
-├── css/
-│   └── style.css               # Tmavá téma, nočný červený režim, Leaflet štýly
-├── js/
-│   ├── config.js               # Predvolené lokality a zdieľaný stav
-│   ├── ui.js                   # Pomocné UI funkcie, formátovanie, Astro Index
-│   ├── map.js                  # Esri tmavá mapa + RainViewer radar/satelit
-│   ├── wind.js                 # Modul Vietor (Windy-štýl heatmapa + častice)
-│   ├── shmu.js                 # 24h prehrávač SHMÚ ALADIN oblačnosti
-│   ├── weather.js              # Open-Meteo (aktuálne dáta, rosný bod, Jet Stream)
-│   ├── geomag.js               # NOAA SWPC Kp-index (polárna žiara)
-│   ├── astro.js                # Výpočet polohy Slnka a astronomickej tmy (-18°)
-│   ├── moon.js                 # Fáza Mesiaca (SVG), východ/západ, dátumy fáz
-│   ├── chart.js                # 24-hodinový canvas graf
-│   ├── forecast.js             # 7-dňová predpoveď, nočný Astro Index a meteogram
-│   └── main.js                 # Prepojenie modulov a udalostí
-└── .github/workflows/
-    └── pages.yml               # Automatické nasadenie na GitHub Pages
-```
-
-## Lokálne spustenie
-
-Keďže projekt používa natívne ES moduly (`type="module"`), otvor ho cez lokálny server (nie cez `file://`):
-
-```bash
-python3 -m http.server 8000
-```
-
-Následne otvor v prehliadači `http://localhost:8000`.
+## Zdroje dát
+* **Meteorologický model:** SHMÚ ALADIN 4,5 km (72h predpoveď, tlakové hladiny 925–250 hPa, veterná mriežka 10 m) — [opendata.shmu.sk](https://opendata.shmu.sk), licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.sk).
+* **Doplnok pre prízemný rosný bod:** 2 m relatívna vlhkosť (Open-Meteo) prepočítaná Magnusovou rovnicou voči lokálnej teplote SHMÚ ALADIN.
+* **Radar / IR satelit:** RainViewer.
+* **Geomagnetická aktivita:** NOAA SWPC Planetary K-index.
+* **Súmrak a fáza Mesiaca:** Lokálny astronomický výpočet v prehliadači.
 
 ## Nasadenie na GitHub Pages
-
-1. Vytvor nový prázdny repozitár na GitHube (napr. `astrometeo-ke`).
-2. Nahraj kód:
-   ```bash
-   git init
-   git branch -M main
-   git add .
-   git commit -m "Inicializácia modulárneho AstroMeteo KE"
-   git remote add origin https://github.com/TVOJE-MENO/astrometeo-ke.git
-   git push -u origin main
-   ```
-3. Na GitHube otvor **Settings → Pages → Source** a vyber **GitHub Actions**.
-4. Po ~30 sekundách pobeží aplikácia na `https://TVOJE-MENO.github.io/astrometeo-ke/`.
+1. Nahrajte súbory do svojho verejného repozitára (ak už máte vygenerovaný `data/aladin.json`, ponechajte ho na mieste).
+2. V **Actions → Stiahnut SHMU ALADIN 4.5km** spustite workflow (následne sa spúšťa automaticky podľa časov zverejnenia SHMÚ).
+3. V **Settings → Pages** vyberte zdroj **GitHub Actions**.

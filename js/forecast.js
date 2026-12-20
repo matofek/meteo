@@ -40,6 +40,10 @@ function stormSvg() {
     return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#64748b" fill-opacity="0.3" stroke="#94a3b8" stroke-width="1.6"/><path d="M13 14l-2.5 4h2.5l-1.5 3.5L16 16.5h-2.5L15 14" stroke="#facc15" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 }
 
+function getLongRangeBtn() {
+    return document.getElementById('btn-range-72h') || document.getElementById('btn-range-7d');
+}
+
 function calcNightAstroForDay(dayStr, nextDayStr) {
     const h = state.hourlyData;
     if (!h || !h.time) return null;
@@ -55,7 +59,7 @@ function calcNightAstroForDay(dayStr, nextDayStr) {
         sumCloud += h.cloud_cover?.[i] ?? 50;
         sumLow += h.cloud_cover_low?.[i] ?? 20;
         const t = h.temperature_2m?.[i] ?? 10;
-        const dp = h.dew_point_2m?.[i] ?? 5;
+        const dp = h.dew_point_2m?.[i] ?? t;
         sumSpread += Math.max(0, t - dp);
         sumWind += h.wind_speed_10m?.[i] ?? 2;
         n++;
@@ -66,14 +70,18 @@ function calcNightAstroForDay(dayStr, nextDayStr) {
 
 function updateRangeButtons() {
     const b48 = document.getElementById('btn-range-48h');
-    const b7d = document.getElementById('btn-range-7d');
-    if (!b48 || !b7d) return;
-    b48.className = state.forecastRange === '48h'
-        ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-        : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
-    b7d.className = state.forecastRange === '7d'
-        ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-        : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+    const b72 = getLongRangeBtn();
+    if (b48) {
+        b48.className = state.forecastRange === '48h'
+            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
+            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+    }
+    if (b72) {
+        b72.textContent = '72 hodín (ALADIN)';
+        b72.className = state.forecastRange === '72h'
+            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
+            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+    }
 }
 
 export function renderDailyCards() {
@@ -82,7 +90,7 @@ export function renderDailyCards() {
     if (!grid || !d || !d.time) return;
 
     grid.innerHTML = '';
-    const count = Math.min(7, d.time.length);
+    const count = Math.min(4, d.time.length);
 
     for (let i = 0; i < count; i++) {
         const dayStr = d.time[i];
@@ -95,8 +103,8 @@ export function renderDailyCards() {
         const tMax = typeof d.temperature_2m_max?.[i] === 'number' ? Math.round(d.temperature_2m_max[i]) : '--';
         const tMin = typeof d.temperature_2m_min?.[i] === 'number' ? Math.round(d.temperature_2m_min[i]) : '--';
         const rainMm = typeof d.precipitation_sum?.[i] === 'number' ? d.precipitation_sum[i] : 0;
-        const rainProb = typeof d.precipitation_probability_max?.[i] === 'number' ? Math.round(d.precipitation_probability_max[i]) : 0;
-        const windMax = typeof d.wind_speed_10m_max?.[i] === 'number' ? d.wind_speed_10m_max[i].toFixed(0) : '--';
+        const windMax = typeof d.wind_speed_10m_max?.[i] === 'number' ? d.wind_speed_10m_max[i].toFixed(1) : '--';
+        const gustMax = typeof d.wind_gusts_10m_max?.[i] === 'number' ? d.wind_gusts_10m_max[i].toFixed(0) : null;
         const nightAstro = calcNightAstroForDay(dayStr, nextDayStr);
 
         let astroCls = 'bg-slate-800 text-slate-400 border-slate-700';
@@ -110,24 +118,24 @@ export function renderDailyCards() {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = isSelected
-            ? 'text-left p-2.5 rounded-xl bg-sky-500/12 border border-sky-400/60 transition flex flex-col justify-between gap-1.5'
-            : 'text-left p-2.5 rounded-xl bg-obsidian/70 border border-slateborder hover:border-slate-500 transition flex flex-col justify-between gap-1.5';
+            ? 'text-left p-3 rounded-xl bg-sky-500/12 border border-sky-400/60 transition flex flex-col justify-between gap-2'
+            : 'text-left p-3 rounded-xl bg-obsidian/70 border border-slateborder hover:border-slate-500 transition flex flex-col justify-between gap-2';
 
         card.innerHTML = `
             <div class="flex items-center justify-between gap-1">
                 <div>
                     <span class="text-xs font-bold text-white block leading-tight">${dayLabel}</span>
-                    <span class="text-[10px] font-mono text-slate-400">${dateShort}</span>
+                    <span class="text-[10px] font-mono text-slate-400">${dateShort} • ${meta.label}</span>
                 </div>
                 ${meta.icon}
             </div>
             <div class="flex items-baseline justify-between font-mono">
-                <span class="text-sm font-bold text-orange-300">${tMax}°</span>
+                <span class="text-base font-bold text-orange-300">${tMax}°</span>
                 <span class="text-xs text-sky-300/80">${tMin}°</span>
             </div>
             <div class="text-[10px] font-mono text-slate-400 flex items-center justify-between">
                 <span class="${rainMm > 0.2 ? 'text-blue-300' : 'text-slate-500'}">${rainMm.toFixed(1)} mm</span>
-                <span>${rainProb}% • ${windMax}m/s</span>
+                <span>${windMax}${gustMax ? `/${gustMax}` : ''} m/s</span>
             </div>
             <div class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono text-center ${astroCls}">
                 Noc Astro: ${nightAstro !== null ? nightAstro + '%' : '--'}
@@ -155,13 +163,17 @@ function getSliceRange() {
         if (targetDate) {
             const start = h.time.findIndex(t => t.startsWith(targetDate));
             if (start >= 0) {
-                return { start, end: Math.min(h.time.length, start + 24) };
+                let end = start;
+                while (end < h.time.length && h.time[end].startsWith(targetDate)) end++;
+                // Zabezpečíme aspoň 2 body na vykreslenie grafu
+                return { start, end: Math.min(h.time.length, Math.max(end, start + 2)) };
             }
         }
     }
 
     const nowMs = Date.now();
-    let start = h.time.findIndex(t => new Date(t).getTime() >= nowMs - 1800000);
+    const utcList = h.time_utc || h.time;
+    let start = utcList.findIndex(t => new Date(t).getTime() >= nowMs - 1800000);
     if (start < 0) start = 0;
 
     if (state.forecastRange === '48h') {
@@ -176,7 +188,7 @@ function updateReadout(point) {
 
     if (!point) {
         if (!renderedPoints.length) {
-            el.textContent = 'Načítavam predikciu...';
+            el.textContent = 'Načítavam predikciu SHMÚ ALADIN...';
             return;
         }
         let minT = Infinity, maxT = -Infinity, sumRain = 0;
@@ -186,9 +198,9 @@ function updateReadout(point) {
             sumRain += p.rain;
         });
         const label = state.forecastRange === '48h'
-            ? 'Nasledujúcich 48h'
-            : state.forecastRange === '7d'
-                ? '7-dňový výhľad'
+            ? 'ALADIN 48h'
+            : state.forecastRange === '72h'
+                ? 'ALADIN 72h (celý beh)'
                 : `${renderedPoints[0].dayShort} ${renderedPoints[0].dateLabel}`;
         el.innerHTML = `<span class="text-sky-300 font-semibold">${label}:</span> ` +
             `Teplota <span class="text-orange-300">${minT.toFixed(1)}°..${maxT.toFixed(1)}°C</span> • ` +
@@ -199,12 +211,13 @@ function updateReadout(point) {
 
     const spread = Math.max(0, point.temp - point.dew);
     const dewWarn = spread <= 2.0 ? ' <span class="text-rose-400 font-bold">ROSA!</span>' : '';
+    const jetTxt = typeof point.jet === 'number' ? ` • Jet <span class="text-violet-300">${point.jet.toFixed(0)} m/s</span>` : '';
     el.innerHTML = `<span class="text-white font-semibold">${point.dayShort} ${point.dateLabel} ${point.hourLabel}</span> • ` +
         `T <span class="text-orange-300 font-semibold">${point.temp.toFixed(1)}°C</span> • ` +
         `Ros.bod <span class="text-cyan-300">${point.dew.toFixed(1)}°C</span> (Δ${spread.toFixed(1)}°)${dewWarn} • ` +
-        `Obl. <span class="text-slate-200">${Math.round(point.cloud)}%</span> • ` +
-        `Zrážky <span class="text-blue-300">${point.rain.toFixed(1)} mm (${Math.round(point.rainProb)}%)</span> • ` +
-        `Vietor <span class="text-emerald-300">${point.wind.toFixed(1)} m/s</span>`;
+        `Obl. <span class="text-slate-200">${Math.round(point.cloud)}%</span> (nízka ${Math.round(point.cloudLow)}%) • ` +
+        `Zrážky <span class="text-blue-300">${point.rain.toFixed(1)} mm</span> • ` +
+        `Vietor <span class="text-emerald-300">${point.wind.toFixed(1)}/${point.gust.toFixed(0)} m/s</span>${jetTxt}`;
 }
 
 export function drawMeteogram() {
@@ -218,7 +231,7 @@ export function drawMeteogram() {
 
     const dpr = window.devicePixelRatio || 1;
     const cssWidth = Math.max(640, canvas.parentElement.clientWidth || 640);
-    const cssHeight = 225;
+    const cssHeight = 230;
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
 
@@ -226,24 +239,31 @@ export function drawMeteogram() {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, cssWidth, cssHeight);
 
-    const padL = 38, padR = 36, padT = 26, padB = 28;
+    const padL = 38, padR = 38, padT = 26, padB = 28;
     const plotW = cssWidth - padL - padR;
     const plotH = cssHeight - padT - padB;
     const stepX = plotW / (count - 1);
 
-    // Zostavenie bodov + rozsah teplôt a zrážok
     const pts = [];
     let minT = Infinity, maxT = -Infinity, maxRain = 2.0;
 
     for (let i = 0; i < count; i++) {
         const idx = start + i;
-        const dt = new Date(h.time[idx]);
+        const localStr = h.time[idx];
+        const utcStr = h.time_utc?.[idx] || localStr;
+        const dt = new Date(utcStr);
+        const dayParts = localStr.slice(0, 10).split('-').map(Number);
+        const localHr = parseInt(localStr.slice(11, 13), 10);
+        const localDayObj = new Date(dayParts[0], dayParts[1] - 1, dayParts[2], 12, 0, 0);
+
         const temp = typeof h.temperature_2m?.[idx] === 'number' ? h.temperature_2m[idx] : 0;
-        const dew = typeof h.dew_point_2m?.[idx] === 'number' ? h.dew_point_2m[idx] : temp - 3;
+        const dew = typeof h.dew_point_2m?.[idx] === 'number' ? h.dew_point_2m[idx] : temp;
         const rain = typeof h.precipitation?.[idx] === 'number' ? h.precipitation[idx] : 0;
-        const rainProb = typeof h.precipitation_probability?.[idx] === 'number' ? h.precipitation_probability[idx] : 0;
         const cloud = typeof h.cloud_cover?.[idx] === 'number' ? h.cloud_cover[idx] : 0;
+        const cloudLow = typeof h.cloud_cover_low?.[idx] === 'number' ? h.cloud_cover_low[idx] : 0;
         const wind = typeof h.wind_speed_10m?.[idx] === 'number' ? h.wind_speed_10m[idx] : 0;
+        const gust = typeof h.wind_gusts_10m?.[idx] === 'number' ? h.wind_gusts_10m[idx] : wind;
+        const jet = typeof h.jet_stream_250hPa?.[idx] === 'number' ? h.jet_stream_250hPa[idx] : null;
         const sunAlt = getSunPosition(dt, state.currentLoc.lat, state.currentLoc.lon).altitudeDeg;
 
         minT = Math.min(minT, temp, dew);
@@ -253,23 +273,26 @@ export function drawMeteogram() {
         pts.push({
             x: padL + i * stepX,
             dt,
+            localHr,
             temp,
             dew,
             rain,
-            rainProb,
             cloud,
+            cloudLow,
             wind,
+            gust,
+            jet,
             sunAlt,
-            dayShort: SK_DAYS[dt.getDay()],
-            dateLabel: `${dt.getDate()}.${dt.getMonth() + 1}.`,
-            hourLabel: `${String(dt.getHours()).padStart(2, '0')}:00`
+            dayShort: SK_DAYS[localDayObj.getDay()],
+            dateLabel: `${dayParts[2]}.${dayParts[1]}.`,
+            hourLabel: `${String(localHr).padStart(2, '0')}:00`
         });
     }
 
     const tMinAxis = Math.floor((minT - 2) / 2) * 2;
     const tMaxAxis = Math.ceil((maxT + 2) / 2) * 2;
     const tSpan = Math.max(4, tMaxAxis - tMinAxis);
-    const rainAxisMax = Math.ceil(maxRain * 1.25);
+    const rainAxisMax = Math.max(2, Math.ceil(maxRain * 1.25));
 
     const yTemp = v => padT + plotH - ((v - tMinAxis) / tSpan) * plotH;
     const yRain = v => padT + plotH - (Math.min(v, rainAxisMax) / rainAxisMax) * (plotH * 0.45);
@@ -286,7 +309,7 @@ export function drawMeteogram() {
         if (p.sunAlt <= 0) {
             const bx = Math.max(padL, p.x - stepX / 2);
             const bw = Math.min(stepX + 0.5, padL + plotW - bx);
-            ctx.fillStyle = p.sunAlt <= -18 ? 'rgba(99, 102, 241, 0.16)' : 'rgba(30, 41, 59, 0.25)';
+            ctx.fillStyle = p.sunAlt <= -18 ? 'rgba(99, 102, 241, 0.17)' : 'rgba(30, 41, 59, 0.25)';
             ctx.fillRect(bx, padT, bw, plotH);
         }
     }
@@ -295,7 +318,7 @@ export function drawMeteogram() {
     const cloudBandH = 14;
     for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
-        const alpha = (p.cloud / 100) * 0.55;
+        const alpha = (p.cloud / 100) * 0.58;
         if (alpha > 0.03) {
             const bx = Math.max(padL, p.x - stepX / 2);
             const bw = Math.min(stepX + 0.6, padL + plotW - bx);
@@ -325,7 +348,6 @@ export function drawMeteogram() {
         ctx.fillText(`${Math.round(val)}°`, padL - 6, y + 3);
     }
 
-    // Zvýraznená čiara 0°C (bod mrazu), ak je v rozsahu grafu
     if (tMinAxis < 0 && tMaxAxis > 0) {
         const y0 = yTemp(0);
         ctx.save();
@@ -344,11 +366,11 @@ export function drawMeteogram() {
     ctx.fillText(`${rainAxisMax}mm`, padL + plotW + 5, yRain(rainAxisMax) + 3);
     ctx.fillText('0mm', padL + plotW + 5, padT + plotH + 3);
 
-    // 4. Zvislé predelníky polnoci (hraničné dni)
+    // 4. Zvislé predelníky polnoci
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.lineWidth = 1;
     for (let i = 1; i < pts.length; i++) {
-        if (pts[i].dt.getHours() === 0) {
+        if (pts[i].localHr === 0) {
             ctx.beginPath();
             ctx.moveTo(pts[i].x, padT);
             ctx.lineTo(pts[i].x, padT + plotH);
@@ -362,12 +384,12 @@ export function drawMeteogram() {
         const p = pts[i];
         if (p.rain > 0) {
             const y = yRain(p.rain);
-            ctx.fillStyle = 'rgba(59, 130, 246, 0.68)';
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.72)';
             ctx.fillRect(p.x - barW / 2, y, barW, padT + plotH - y);
         }
     }
 
-    // 6. Jemná plocha medzi teplotou a rosným bodom pri riziku rosy (Δ <= 2°C)
+    // 6. Plocha medzi teplotou a rosným bodom pri riziku rosy (Δ <= 2°C)
     for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
         if ((a.temp - a.dew) <= 2.0 && (b.temp - b.dew) <= 2.0) {
@@ -402,22 +424,13 @@ export function drawMeteogram() {
     // 9. Popisy osi X
     ctx.textAlign = 'center';
     ctx.font = '10px "JetBrains Mono", monospace';
-    if (state.forecastRange === '7d') {
-        for (let i = 0; i < pts.length; i++) {
-            if (pts[i].dt.getHours() === 12) {
-                ctx.fillStyle = '#cbd5e1';
-                ctx.fillText(`${pts[i].dayShort} ${pts[i].dateLabel}`, pts[i].x, cssHeight - 7);
-            }
-        }
-    } else {
-        const stepLbl = state.forecastRange === '48h' ? 6 : 3;
-        for (let i = 0; i < pts.length; i++) {
-            if (i % stepLbl === 0 || i === pts.length - 1) {
-                const hr = pts[i].dt.getHours();
-                ctx.fillStyle = hr === 0 ? '#38bdf8' : '#94a3b8';
-                const txt = hr === 0 ? `${pts[i].dayShort} ${pts[i].dateLabel}` : pts[i].hourLabel;
-                ctx.fillText(txt, pts[i].x, cssHeight - 7);
-            }
+    const stepLbl = state.forecastRange === '72h' ? 8 : state.forecastRange === '48h' ? 6 : 3;
+    for (let i = 0; i < pts.length; i++) {
+        if (i % stepLbl === 0 || i === pts.length - 1) {
+            const hr = pts[i].localHr;
+            ctx.fillStyle = hr === 0 ? '#38bdf8' : '#94a3b8';
+            const txt = hr === 0 ? `${pts[i].dayShort} ${pts[i].dateLabel}` : pts[i].hourLabel;
+            ctx.fillText(txt, pts[i].x, cssHeight - 7);
         }
     }
 
@@ -431,7 +444,6 @@ export function drawMeteogram() {
         ctx.lineTo(hp.x, padT + plotH);
         ctx.stroke();
 
-        // Bod teploty
         ctx.beginPath();
         ctx.arc(hp.x, hp.yT, 4, 0, Math.PI * 2);
         ctx.fillStyle = '#fb923c';
@@ -440,7 +452,6 @@ export function drawMeteogram() {
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        // Bod rosného bodu
         ctx.beginPath();
         ctx.arc(hp.x, hp.yD, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = '#22d3ee';
@@ -479,8 +490,8 @@ export function initForecastControls() {
         renderDailyCards();
         drawMeteogram();
     });
-    document.getElementById('btn-range-7d')?.addEventListener('click', () => {
-        state.forecastRange = '7d';
+    getLongRangeBtn()?.addEventListener('click', () => {
+        state.forecastRange = '72h';
         hoverIndex = null;
         updateRangeButtons();
         renderDailyCards();

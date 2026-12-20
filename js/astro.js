@@ -1,94 +1,131 @@
 import { RAD, DEG, state } from './config.js';
 import { formatTimeHM } from './ui.js';
 
-export function toDaysJ2000(date) {
-    return (date.getTime() / 86400000) - 0.5 + 2440588 - 2451545;
+function toJulianDate(date) {
+    return date.getTime() / 86400000 + 2440587.5;
 }
 
 export function getSunPosition(date, lat, lon) {
-    const d = toDaysJ2000(date);
-    const M = (357.5291 + 0.98560028 * d) * RAD;
-    const C = (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) * RAD;
-    const L = M + C + 102.9372 * RAD + Math.PI;
-    const eps = 23.4397 * RAD;
+    const jd = toJulianDate(date);
+    const n = jd - 2451545.0;
+    const L = (280.460 + 0.9856474 * n) % 360;
+    const g = ((357.528 + 0.9856003 * n) % 360) * RAD;
+    const lambda = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * RAD;
+    const epsilon = (23.439 - 0.0000004 * n) * RAD;
 
-    const dec = Math.asin(Math.sin(eps) * Math.sin(L));
-    const ra = Math.atan2(Math.sin(L) * Math.cos(eps), Math.cos(L));
-    const gmst = (280.16 + 360.9856235 * d) * RAD;
-    const H = gmst + lon * RAD - ra;
-    const phi = lat * RAD;
+    const sinDec = Math.sin(epsilon) * Math.sin(lambda);
+    const dec = Math.asin(sinDec);
+    const ra = Math.atan2(Math.cos(epsilon) * Math.sin(lambda), Math.cos(lambda));
 
-    const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
-    return { altitudeDeg: alt * DEG, eclipticLonRad: L };
+    // GMST v stupňoch
+    const gmst = (280.46061837 + 360.98564736629 * n) % 360;
+    const lmst = (gmst + lon) * RAD;
+    let ha = lmst - ra;
+    while (ha > Math.PI) ha -= 2 * Math.PI;
+    while (ha < -Math.PI) ha += 2 * Math.PI;
+
+    const latR = lat * RAD;
+    const sinAlt = Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(ha);
+    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+    const az = Math.atan2(
+        Math.sin(ha),
+        Math.cos(ha) * Math.sin(latR) - Math.tan(dec) * Math.cos(latR)
+    );
+
+    return {
+        altitudeDeg: alt * DEG,
+        azimuthDeg: ((az * DEG) + 180 + 360) % 360
+    };
 }
 
-export function findSunCrossing(startMs, endMs, lat, lon, targetAltDeg, rising) {
-    const stepMs = 10 * 60 * 1000;
+function findCrossing(startMs, endMs, thresholdDeg, goingDown, lat, lon) {
+    const stepMs = 5 * 60 * 1000;
     let prevT = startMs;
-    let prevAlt = getSunPosition(new Date(prevT), lat, lon).altitudeDeg - targetAltDeg;
+    let prevAlt = getSunPosition(new Date(prevT), lat, lon).altitudeDeg;
 
     for (let t = startMs + stepMs; t <= endMs; t += stepMs) {
-        const curAlt = getSunPosition(new Date(t), lat, lon).altitudeDeg - targetAltDeg;
-        const crossed = rising ? (prevAlt < 0 && curAlt >= 0) : (prevAlt > 0 && curAlt <= 0);
+        const alt = getSunPosition(new Date(t), lat, lon).altitudeDeg;
+        const crossed = goingDown
+            ? (prevAlt >= thresholdDeg && alt < thresholdDeg)
+            : (prevAlt <= thresholdDeg && alt > thresholdDeg);
+
         if (crossed) {
+            // Bisekcia pre presnosť na sekundy
             let lo = prevT, hi = t;
-            for (let i = 0; i < 8; i++) {
+            for (let k = 0; k < 10; k++) {
                 const mid = (lo + hi) / 2;
-                const midAlt = getSunPosition(new Date(mid), lat, lon).altitudeDeg - targetAltDeg;
-                if (rising ? (midAlt < 0) : (midAlt > 0)) lo = mid;
+                const mAlt = getSunPosition(new Date(mid), lat, lon).altitudeDeg;
+                if (goingDown ? mAlt > thresholdDeg : mAlt < thresholdDeg) lo = mid;
                 else hi = mid;
             }
             return new Date((lo + hi) / 2);
         }
         prevT = t;
-        prevAlt = curAlt;
+        prevAlt = alt;
     }
     return null;
 }
 
 export function updateTwilightCard() {
-    const now = new Date();
     const { lat, lon } = state.currentLoc;
-    const altDeg = getSunPosition(now, lat, lon).altitudeDeg;
-    document.getElementById('sun-altitude').textContent = `${altDeg.toFixed(1)}°`;
+    const now = new Date();
 
-    const badge = document.getElementById('twilight-status-badge');
-    if (altDeg > 0) {
-        badge.textContent = 'Deň';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
-    } else if (altDeg > -6) {
-        badge.textContent = 'Občiansky súmrak';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300';
-    } else if (altDeg > -12) {
-        badge.textContent = 'Nautický súmrak';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300';
-    } else if (altDeg > -18) {
-        badge.textContent = 'Astro súmrak';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300';
-    } else {
-        badge.textContent = 'Astronomická tma';
-        badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/50 text-violet-200';
+    // Začneme od lokálneho poludnia príslušnej noci (ak je po polnoci pred 12:00, hľadáme noc, ktorá práve končí)
+    const base = new Date(now);
+    if (base.getHours() < 12) {
+        base.setDate(base.getDate() - 1);
+    }
+    base.setHours(12, 0, 0, 0);
+
+    const noon1 = base.getTime();
+    const midnight = noon1 + 12 * 3600 * 1000;
+    const noon2 = noon1 + 24 * 3600 * 1000;
+
+    const sunset = findCrossing(noon1, midnight, -0.833, true, lat, lon);
+    const civilEnd = findCrossing(noon1, midnight, -6, true, lat, lon);
+    const nautEnd = findCrossing(noon1, midnight, -12, true, lat, lon);
+    const astroDarkStart = findCrossing(noon1, midnight, -18, true, lat, lon);
+
+    const astroDarkEnd = findCrossing(midnight, noon2, -18, false, lat, lon);
+    const nautStart = findCrossing(midnight, noon2, -12, false, lat, lon);
+    const sunrise = findCrossing(midnight, noon2, -0.833, false, lat, lon);
+
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    setTxt('val-sunset', sunset ? formatTimeHM(sunset) : '--:--');
+    setTxt('val-civil-end', civilEnd ? formatTimeHM(civilEnd) : '--:--');
+    setTxt('val-naut-end', nautEnd ? formatTimeHM(nautEnd) : '--:--');
+    setTxt('val-astro-start', astroDarkStart ? formatTimeHM(astroDarkStart) : 'Nenastáva');
+    setTxt('val-astro-end', astroDarkEnd ? formatTimeHM(astroDarkEnd) : 'Nenastáva');
+    setTxt('val-naut-start', nautStart ? formatTimeHM(nautStart) : '--:--');
+    setTxt('val-sunrise', sunrise ? formatTimeHM(sunrise) : '--:--');
+
+    const durEl = document.getElementById('val-dark-duration');
+    if (durEl) {
+        if (astroDarkStart && astroDarkEnd) {
+            const mins = Math.max(0, Math.round((astroDarkEnd - astroDarkStart) / 60000));
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            durEl.textContent = `${h}h ${String(m).padStart(2, '0')}m`;
+        } else {
+            durEl.textContent = 'Biele noci';
+        }
     }
 
-    const noon = new Date(now);
-    if (now.getHours() < 12) noon.setDate(noon.getDate() - 1);
-    noon.setHours(12, 0, 0, 0);
-    const nextNoonMs = noon.getTime() + 24 * 3600000;
-
-    const sunset = findSunCrossing(noon.getTime(), nextNoonMs, lat, lon, -0.833, false);
-    const sunrise = findSunCrossing(noon.getTime(), nextNoonMs, lat, lon, -0.833, true);
-    const darkStart = findSunCrossing(noon.getTime(), nextNoonMs, lat, lon, -18, false);
-    const darkEnd = findSunCrossing(noon.getTime(), nextNoonMs, lat, lon, -18, true);
-
-    document.getElementById('sun-sunset').textContent = formatTimeHM(sunset);
-    document.getElementById('sun-sunrise').textContent = formatTimeHM(sunrise);
-
-    if (darkStart && darkEnd && darkEnd > darkStart) {
-        document.getElementById('astro-dark-window').textContent = `${formatTimeHM(darkStart)} – ${formatTimeHM(darkEnd)}`;
-        const diffMin = Math.round((darkEnd.getTime() - darkStart.getTime()) / 60000);
-        document.getElementById('astro-dark-duration').textContent = `${Math.floor(diffMin / 60)}h ${String(diffMin % 60).padStart(2, '0')}m`;
-    } else {
-        document.getElementById('astro-dark-window').textContent = 'Bez plnej tmy';
-        document.getElementById('astro-dark-duration').textContent = 'Biele noci';
+    const sunNow = getSunPosition(now, lat, lon).altitudeDeg;
+    const badgeEl = document.getElementById('twilight-badge');
+    if (badgeEl) {
+        if (sunNow <= -18) {
+            badgeEl.textContent = 'Astro tma';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200';
+        } else if (sunNow <= -12) {
+            badgeEl.textContent = 'Astro súmrak';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300';
+        } else if (sunNow <= 0) {
+            badgeEl.textContent = 'Súmrak';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
+        } else {
+            badgeEl.textContent = `Deň (${sunNow.toFixed(0)}°)`;
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-700/60 border border-slate-600 text-slate-300';
+        }
     }
 }

@@ -1,34 +1,303 @@
-import { state } from './config.js';
-import { showBanner, formatTimeHM, calcAstroIndex } from './ui.js';
+import { ALADIN_DATA_URL, state } from './config.js';
+import { showBanner, formatDateTimeSK, calcAstroIndex } from './ui.js';
 import { WindModule, degToCardinal } from './wind.js';
 import { drawForecastChart } from './chart.js';
 import { renderForecastModule } from './forecast.js';
 
-export async function fetchWeather() {
-    document.getElementById('current-location-label').textContent = `${state.currentLoc.name} • Načítavam...`;
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${state.currentLoc.lat}&longitude=${state.currentLoc.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,precipitation,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,surface_pressure,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility&hourly=temperature_2m,dew_point_2m,precipitation_probability,precipitation,cloud_cover,cloud_cover_low,cloud_cover_high,wind_speed_10m,surface_pressure,visibility&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset&wind_speed_unit=ms&timezone=Europe%2FBratislava&forecast_days=7`;
+let aladinFetchPromise = null;
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+    const R = 6371;
+    const toRad = d => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 +
+              Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+function toSlovakLocalIso(utcIso) {
+    const dt = new Date(utcIso);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Bratislava',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+    }).formatToParts(dt);
+
+    const map = {};
+    for (const p of parts) map[p.type] = p.value;
+    const hh = map.hour === '24' ? '00' : map.hour;
+    return `${map.year}-${map.month}-${map.day}T${hh}:${map.minute}`;
+}
+
+function calcApparentTemp(tempC, rhPct, windMs) {
+    if (typeof tempC !== 'number') return 0;
+    const v = Math.max(0, typeof windMs === 'number' ? windMs : 0);
+    const rh = Math.max(1, Math.min(100, typeof rhPct === 'number' ? rhPct : 75));
+
+    // Wind chill pre chladné počasie
+    if (tempC <= 10 && v > 1.3) {
+        const vKmh = v * 3.6;
+        return 13.12 + 0.6215 * tempC - 11.37 * Math.pow(vKmh, 0.16) + 0.3965 * tempC * Math.pow(vKmh, 0.16);
+    }
+
+    // Steadmanova pocitová teplota
+    const e = (rh / 100) * 6.105 * Math.exp((17.27 * tempC) / (237.7 + tempC));
+    return tempC + 0.33 * e - 0.70 * v - 4.00;
+}
+
+function deriveDailyWeatherCode(dayStats) {
+    const { rainSum, maxCape, avgCloud, avgLowCloud, avgTemp, avgRh } = dayStats;
+    if (maxCape >= 400 && rainSum >= 1.0) return 95; // Búrka
+    if (rainSum >= 0.4 && avgTemp <= 0.5) return 73; // Sneh
+    if (rainSum >= 0.4) return 61;                   // Dážď
+    if (avgRh >= 96 && avgLowCloud >= 85) return 45; // Hmla / nízka inverzia
+    if (avgCloud >= 80) return 3;                    // Zamračené
+    if (avgCloud >= 25) return 2;                    // Polojasno
+    return 0;                                        // Jasno
+}
+
+function resolveAladinLocation(locations, targetLoc) {
+    if (targetLoc.key && locations[targetLoc.key]) {
+        return { key: targetLoc.key, loc: locations[targetLoc.key], distKm: 0 };
+    }
+    let bestKey = null;
+    let bestDist = Infinity;
+    for (const [key, loc] of Object.entries(locations)) {
+        const d = haversineKm(targetLoc.lat, targetLoc.lon, loc.lat, loc.lon);
+        if (d < bestDist) {
+            bestDist = d;
+            bestKey = key;
+        }
+    }
+    return { key: bestKey, loc: locations[bestKey], distKm: bestDist };
+}
+
+function findCurrentHourIndex(timesUtc) {
+    if (!Array.isArray(timesUtc) || !timesUtc.length) return 0;
+    const nowMs = Date.now();
+    let bestIdx = 0;
+    let minDiff = Infinity;
+    for (let i = 0; i < timesUtc.length; i++) {
+        const diff = Math.abs(new Date(timesUtc[i]).getTime() - nowMs);
+        if (diff < minDiff) {
+            minDiff = diff;
+            bestIdx = i;
+        }
+    }
+    return bestIdx;
+}
+
+export async function loadAladinData(force = false) {
+    if (state.aladinData && !force) return state.aladinData;
+    if (aladinFetchPromise && !force) return aladinFetchPromise;
+
+    const url = force ? `${ALADIN_DATA_URL}?t=${Date.now()}` : ALADIN_DATA_URL;
+    aladinFetchPromise = fetch(url, { cache: force ? 'no-store' : 'default' })
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status} pri načítaní ${ALADIN_DATA_URL}`);
+            return res.json();
+        })
+        .then(data => {
+            if (!data || !data.locations || !Array.isArray(data.times_utc)) {
+                throw new Error('Neplatný formát data/aladin.json');
+            }
+            state.aladinData = data;
+            state.aladinMeta = {
+                source: data.source || 'SHMÚ ALADIN 4.5 km (CC BY 4.0)',
+                dew_point_source: data.dew_point_source || '',
+                run_id: data.run_id || '',
+                run_utc: data.run_utc || null,
+                updated_utc: data.updated_utc || null
+            };
+            return data;
+        })
+        .finally(() => {
+            aladinFetchPromise = null;
+        });
+
+    return aladinFetchPromise;
+}
+
+function buildNormalizedSeries(timesUtc, rows) {
+    const localTimes = timesUtc.map(toSlovakLocalIso);
+
+    const hourly = {
+        time: localTimes,
+        time_utc: timesUtc,
+        temperature_2m: rows.map(r => r.t),
+        dew_point_2m: rows.map(r => r.dp),
+        relative_humidity_2m: rows.map(r => r.rh),
+        precipitation: rows.map(r => r.pr ?? 0),
+        cloud_cover: rows.map(r => r.cc ?? 0),
+        cloud_cover_low: rows.map(r => r.cl ?? 0),
+        cloud_cover_mid: rows.map(r => r.cm ?? 0),
+        cloud_cover_high: rows.map(r => r.ch ?? 0),
+        wind_speed_10m: rows.map(r => r.ws ?? 0),
+        wind_direction_10m: rows.map(r => r.wd ?? 0),
+        wind_gusts_10m: rows.map(r => r.gust ?? r.ws ?? 0),
+        surface_pressure: rows.map(r => r.p),
+        cape: rows.map(r => r.cape ?? 0),
+        jet_stream_250hPa: rows.map(r => r.jet),
+        wind_shear: rows.map(r => r.shear),
+        rh925: rows.map(r => r.rh925),
+        rh500: rows.map(r => r.rh500),
+        rh250: rows.map(r => r.rh250)
+    };
+
+    // Agregácia po lokálnych kalendárnych dňoch (3-dňový / 72h rozsah ALADINa)
+    const dayBuckets = new Map();
+    for (let i = 0; i < localTimes.length; i++) {
+        const dayKey = localTimes[i].slice(0, 10);
+        if (!dayBuckets.has(dayKey)) dayBuckets.set(dayKey, []);
+        dayBuckets.get(dayKey).push(rows[i]);
+    }
+
+    const daily = {
+        time: [],
+        weather_code: [],
+        temperature_2m_max: [],
+        temperature_2m_min: [],
+        precipitation_sum: [],
+        wind_speed_10m_max: [],
+        wind_gusts_10m_max: [],
+        cape_max: [],
+        hours_count: []
+    };
+
+    const todayLocal = toSlovakLocalIso(new Date().toISOString()).slice(0, 10);
+    for (const [dayKey, items] of dayBuckets.entries()) {
+        // Preskočíme minulé dni (ak by bol beh z predchádzajúceho večera) a útržky < 3h na konci 4. dňa
+        if (dayKey < todayLocal) continue;
+        if (daily.time.length >= 3 && items.length < 6) continue;
+        if (daily.time.length >= 4) break;
+
+        const temps = items.map(x => x.t).filter(v => typeof v === 'number');
+        const winds = items.map(x => x.ws).filter(v => typeof v === 'number');
+        const gusts = items.map(x => x.gust).filter(v => typeof v === 'number');
+        const clouds = items.map(x => x.cc).filter(v => typeof v === 'number');
+        const lowClouds = items.map(x => x.cl).filter(v => typeof v === 'number');
+        const rhs = items.map(x => x.rh).filter(v => typeof v === 'number');
+        const capes = items.map(x => x.cape).filter(v => typeof v === 'number');
+
+        const rainSum = items.reduce((acc, x) => acc + (typeof x.pr === 'number' ? x.pr : 0), 0);
+        const avgCloud = clouds.length ? clouds.reduce((a, b) => a + b, 0) / clouds.length : 50;
+        const avgLowCloud = lowClouds.length ? lowClouds.reduce((a, b) => a + b, 0) / lowClouds.length : 0;
+        const avgTemp = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : 5;
+        const avgRh = rhs.length ? rhs.reduce((a, b) => a + b, 0) / rhs.length : 70;
+        const maxCape = capes.length ? Math.max(...capes) : 0;
+
+        daily.time.push(dayKey);
+        daily.temperature_2m_max.push(temps.length ? Math.max(...temps) : null);
+        daily.temperature_2m_min.push(temps.length ? Math.min(...temps) : null);
+        daily.precipitation_sum.push(Number(rainSum.toFixed(1)));
+        daily.wind_speed_10m_max.push(winds.length ? Math.max(...winds) : null);
+        daily.wind_gusts_10m_max.push(gusts.length ? Math.max(...gusts) : null);
+        daily.cape_max.push(maxCape);
+        daily.hours_count.push(items.length);
+        daily.weather_code.push(deriveDailyWeatherCode({
+            rainSum, maxCape, avgCloud, avgLowCloud, avgTemp, avgRh
+        }));
+    }
+
+    return { hourly, daily };
+}
+
+export async function fetchWeather(force = false) {
+    const locLabel = document.getElementById('current-location-label');
+    if (locLabel) locLabel.textContent = `${state.currentLoc.name} • Načítavam SHMÚ ALADIN...`;
 
     try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Open-Meteo HTTP ' + res.status);
-        const data = await res.json();
-        state.latestCurrentWeather = data.current;
-        state.hourlyData = data.hourly;
-        state.dailyData = data.daily;
+        const data = await loadAladinData(force);
+        const { key, loc, distKm } = resolveAladinLocation(data.locations, state.currentLoc);
+        if (!loc || !Array.isArray(loc.hourly) || !loc.hourly.length) {
+            throw new Error('V data/aladin.json chýbajú dáta pre vybranú lokalitu.');
+        }
 
-        renderCurrentWeather(data.current);
-        updateTransparencyCard(data.current);
+        state.resolvedLocKey = key;
+        state.resolvedLocDistanceKm = distKm;
+
+        const { hourly, daily } = buildNormalizedSeries(data.times_utc, loc.hourly);
+        const curIdx = findCurrentHourIndex(data.times_utc);
+        const row = loc.hourly[curIdx];
+
+        const temp = typeof row.t === 'number' ? row.t : 0;
+        const rh = typeof row.rh === 'number' ? row.rh : null;
+        const dp = typeof row.dp === 'number' ? row.dp : temp;
+        const ws = typeof row.ws === 'number' ? row.ws : 0;
+
+        const currentObj = {
+            time_utc: data.times_utc[curIdx],
+            temperature_2m: temp,
+            apparent_temperature: Number(calcApparentTemp(temp, rh, ws).toFixed(1)),
+            dew_point_2m: dp,
+            relative_humidity_2m: rh,
+            precipitation: row.pr ?? 0,
+            cloud_cover: row.cc ?? 0,
+            cloud_cover_low: row.cl ?? 0,
+            cloud_cover_mid: row.cm ?? 0,
+            cloud_cover_high: row.ch ?? 0,
+            surface_pressure: row.p,
+            wind_speed_10m: ws,
+            wind_gusts_10m: typeof row.gust === 'number' ? row.gust : ws,
+            wind_direction_10m: row.wd,
+            cape: row.cape ?? 0,
+            jet_stream_250hPa: row.jet,
+            wind_shear: row.shear,
+            rh925: row.rh925,
+            rh500: row.rh500,
+            rh250: row.rh250
+        };
+
+        state.latestCurrentWeather = currentObj;
+        state.latestJetStreamMs = typeof row.jet === 'number' ? row.jet : null;
+        state.latestWindShearMs = typeof row.shear === 'number' ? row.shear : null;
+        state.hourlyData = hourly;
+        state.dailyData = daily;
+
+        renderCurrentWeather(currentObj);
+        updateTransparencyCard(currentObj);
         updateSeeingCard();
         drawForecastChart();
         renderForecastModule();
 
-        document.getElementById('current-location-label').textContent = `${state.currentLoc.name} • ${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E`;
-        document.getElementById('val-updated').textContent = `Aktualizované: ${formatTimeHM(new Date())}`;
-        document.getElementById('data-source-badge').textContent = 'Open-Meteo';
+        // Aktualizuj popis lokality (pri GPS priznaj najbližší uzol ALADIN)
+        if (locLabel) {
+            const coords = `${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E`;
+            locLabel.textContent = distKm > 2
+                ? `${state.currentLoc.name} (ALADIN bod: ${loc.name}, ${distKm.toFixed(0)} km) • ${coords}`
+                : `${state.currentLoc.name} • ${coords}`;
+        }
+
+        const updatedEl = document.getElementById('val-updated');
+        if (updatedEl) {
+            const runDt = data.run_utc ? new Date(data.run_utc) : null;
+            const updDt = data.updated_utc ? new Date(data.updated_utc) : null;
+            updatedEl.textContent = runDt
+                ? `ALADIN beh: ${formatDateTimeSK(runDt)}`
+                : `Aktualizované: ${formatDateTimeSK(new Date())}`;
+            if (updDt) {
+                updatedEl.title = `Zber dát (GitHub Actions): ${formatDateTimeSK(updDt)} | ${data.dew_point_source || ''}`;
+            }
+        }
+
+        const badgeEl = document.getElementById('data-source-badge');
+        if (badgeEl) {
+            badgeEl.textContent = 'SHMÚ ALADIN 4.5 km';
+            badgeEl.title = `${data.source || 'SHMÚ ALADIN 4.5 km (CC BY 4.0)'}\nRosný bod: ${data.dew_point_source || 'ALADIN + RH'}`;
+        }
+
+        WindModule.syncFromAladin(data);
     } catch (err) {
-        console.error(err);
-        document.getElementById('current-location-label').textContent = `${state.currentLoc.name} • ${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E`;
-        showBanner('Nepodarilo sa načítať aktuálne počasie. Skontrolujte pripojenie.', 'error');
+        console.error('Chyba načítania SHMÚ ALADIN:', err);
+        if (locLabel) {
+            locLabel.textContent = `${state.currentLoc.name} • ${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E`;
+        }
+        showBanner('Nepodarilo sa načítať data/aladin.json. Skontrolujte, či v repozitári prebehol GitHub Action zber SHMÚ ALADIN.', 'error');
     }
 }
 
@@ -38,22 +307,25 @@ function renderCurrentWeather(c) {
     const apparent = typeof c.apparent_temperature === 'number' ? c.apparent_temperature : temp;
     const dewPoint = typeof c.dew_point_2m === 'number' ? c.dew_point_2m : temp;
     const dewSpread = Math.max(0, temp - dewPoint);
-    const humidity = typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : 0;
+    const humidity = typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : null;
     const wind = typeof c.wind_speed_10m === 'number' ? c.wind_speed_10m : 0;
-    const pressure = typeof c.surface_pressure === 'number' ? Math.round(c.surface_pressure) : 0;
+    const pressure = typeof c.surface_pressure === 'number' ? Math.round(c.surface_pressure) : null;
 
     const cloudTotal = Math.round(c.cloud_cover ?? 0);
     const cloudLow = Math.round(c.cloud_cover_low ?? 0);
     const cloudMid = Math.round(c.cloud_cover_mid ?? 0);
     const cloudHigh = Math.round(c.cloud_cover_high ?? 0);
 
-    document.getElementById('val-temp').textContent = `${temp.toFixed(1)}°C`;
-    document.getElementById('val-apparent').textContent = `Pocit. ${apparent.toFixed(1)}°C`;
-    document.getElementById('val-dewpoint').textContent = `${dewPoint.toFixed(1)}°C`;
-    document.getElementById('val-dew-spread').textContent = dewSpread.toFixed(1);
-    document.getElementById('val-humidity').textContent = `${humidity}%`;
-    document.getElementById('val-wind').textContent = `${wind.toFixed(1)} m/s`;
-    document.getElementById('val-pressure').textContent = `${pressure} hPa`;
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct}%`; };
+
+    setTxt('val-temp', `${temp.toFixed(1)}°C`);
+    setTxt('val-apparent', `Pocit. ${apparent.toFixed(1)}°C`);
+    setTxt('val-dewpoint', `${dewPoint.toFixed(1)}°C`);
+    setTxt('val-dew-spread', dewSpread.toFixed(1));
+    setTxt('val-humidity', humidity !== null ? `${humidity}%` : '--%');
+    setTxt('val-wind', `${wind.toFixed(1)} m/s`);
+    setTxt('val-pressure', pressure !== null ? `${pressure} hPa` : '-- hPa');
 
     const windDirEl = document.getElementById('val-wind-dir');
     if (windDirEl) {
@@ -68,76 +340,66 @@ function renderCurrentWeather(c) {
     }
     WindModule.updateHudFromCurrent(c);
 
-    document.getElementById('val-cloud-total-badge').textContent = `${cloudTotal}%`;
-    document.getElementById('val-cloud-total').textContent = `${cloudTotal}%`;
-    document.getElementById('bar-cloud-total').style.width = `${cloudTotal}%`;
-    document.getElementById('val-cloud-low').textContent = `${cloudLow}%`;
-    document.getElementById('bar-cloud-low').style.width = `${cloudLow}%`;
-    document.getElementById('val-cloud-mid').textContent = `${cloudMid}%`;
-    document.getElementById('bar-cloud-mid').style.width = `${cloudMid}%`;
-    document.getElementById('val-cloud-high').textContent = `${cloudHigh}%`;
-    document.getElementById('bar-cloud-high').style.width = `${cloudHigh}%`;
+    setTxt('val-cloud-total-badge', `${cloudTotal}%`);
+    setTxt('val-cloud-total', `${cloudTotal}%`);
+    setW('bar-cloud-total', cloudTotal);
+    setTxt('val-cloud-low', `${cloudLow}%`);
+    setW('bar-cloud-low', cloudLow);
+    setTxt('val-cloud-mid', `${cloudMid}%`);
+    setW('bar-cloud-mid', cloudMid);
+    setTxt('val-cloud-high', `${cloudHigh}%`);
+    setW('bar-cloud-high', cloudHigh);
 
     const dewBox = document.getElementById('dew-warning');
     const dewDot = document.getElementById('dew-dot');
     const dewText = document.getElementById('dew-status-text');
-    if (dewSpread <= 1.5) {
-        dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-rose-500/40 bg-rose-950/35 flex items-center justify-between text-xs';
-        dewDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
-        dewText.className = 'font-semibold text-[11px] text-rose-300';
-        dewText.textContent = 'RIZIKO ROSY';
-    } else if (dewSpread <= 3.0) {
-        dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-950/30 flex items-center justify-between text-xs';
-        dewDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-        dewText.className = 'font-semibold text-[11px] text-amber-300';
-        dewText.textContent = 'POZOR NA ROSU';
-    } else {
-        dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 flex items-center justify-between text-xs';
-        dewDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-        dewText.className = 'font-semibold text-[11px] text-emerald-300';
-        dewText.textContent = 'OPTIKA SUCHÁ';
+    if (dewBox && dewDot && dewText) {
+        if (dewSpread <= 1.5) {
+            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-rose-500/40 bg-rose-950/35 flex items-center justify-between text-xs';
+            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
+            dewText.className = 'font-semibold text-[11px] text-rose-300';
+            dewText.textContent = 'RIZIKO ROSY';
+        } else if (dewSpread <= 3.0) {
+            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-950/30 flex items-center justify-between text-xs';
+            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+            dewText.className = 'font-semibold text-[11px] text-amber-300';
+            dewText.textContent = 'POZOR NA ROSU';
+        } else {
+            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 flex items-center justify-between text-xs';
+            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            dewText.className = 'font-semibold text-[11px] text-emerald-300';
+            dewText.textContent = 'OPTIKA SUCHÁ';
+        }
     }
 
     const score = calcAstroIndex(cloudTotal, cloudLow, dewSpread, wind);
     const scoreEl = document.getElementById('val-astro-score');
     const labelEl = document.getElementById('val-astro-label');
-    scoreEl.textContent = `${score}%`;
-
-    if (score >= 75) {
-        scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-        labelEl.textContent = 'Výborné na pozorovanie';
-    } else if (score >= 45) {
-        scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
-        labelEl.textContent = 'Premenlivé podmienky';
-    } else {
-        scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40';
-        labelEl.textContent = 'Nevhodné / Zamračené';
+    if (scoreEl && labelEl) {
+        scoreEl.textContent = `${score}%`;
+        if (score >= 75) {
+            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+            labelEl.textContent = 'Výborné na pozorovanie';
+        } else if (score >= 45) {
+            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
+            labelEl.textContent = 'Premenlivé podmienky';
+        } else {
+            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40';
+            labelEl.textContent = 'Nevhodné / Zamračené';
+        }
     }
 }
 
 export async function fetchJetStream() {
-    const url = `https://api.open-meteo.com/v1/gfs?latitude=${state.currentLoc.lat}&longitude=${state.currentLoc.lon}&hourly=wind_speed_250hPa&wind_speed_unit=ms&timezone=Europe%2FBratislava&forecast_days=1`;
-    try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('GFS HTTP ' + res.status);
-        const data = await res.json();
-        const times = data.hourly?.time || [];
-        const speeds = data.hourly?.wind_speed_250hPa || [];
-        const nowMs = Date.now();
-        let bestIdx = 0, minDiff = Infinity;
-        times.forEach((t, i) => {
-            const diff = Math.abs(new Date(t).getTime() - nowMs);
-            if (diff < minDiff && typeof speeds[i] === 'number') {
-                minDiff = diff; bestIdx = i;
-            }
-        });
-        state.latestJetStreamMs = typeof speeds[bestIdx] === 'number' ? speeds[bestIdx] : null;
-        updateSeeingCard();
-    } catch (err) {
-        console.error('Jet stream chyba:', err);
-        state.latestJetStreamMs = null;
-        updateSeeingCard();
+    // Jet Stream (250 hPa) aj strih vetra (250–850 hPa) teraz pochádzajú priamo zo SHMÚ ALADIN
+    if (!state.aladinData) {
+        try {
+            await loadAladinData(false);
+        } catch {
+            // Chybu už reportuje fetchWeather
+        }
     }
+    updateSeeingCard();
 }
 
 export function updateSeeingCard() {
@@ -145,83 +407,111 @@ export function updateSeeingCard() {
     const kmhEl = document.getElementById('val-jetstream-kmh');
     const arcsecEl = document.getElementById('val-seeing-arcsec');
     const gustsEl = document.getElementById('val-gusts');
+    const shearEl = document.getElementById('val-wind-shear');
     const badgeEl = document.getElementById('seeing-badge');
     const barEl = document.getElementById('bar-jetstream');
 
     const gusts = state.latestCurrentWeather?.wind_gusts_10m;
-    gustsEl.textContent = typeof gusts === 'number' ? `${gusts.toFixed(1)} m/s` : '-- m/s';
+    if (gustsEl) gustsEl.textContent = typeof gusts === 'number' ? `${gusts.toFixed(1)} m/s` : '-- m/s';
+
+    const shear = state.latestWindShearMs;
+    if (shearEl) shearEl.textContent = typeof shear === 'number' ? `${shear.toFixed(1)} m/s` : '-- m/s';
 
     if (state.latestJetStreamMs === null) {
-        jetEl.textContent = '-- m/s';
-        kmhEl.textContent = '(-- km/h)';
-        arcsecEl.textContent = '~--″';
-        badgeEl.textContent = 'Nedostupné';
+        if (jetEl) jetEl.textContent = '-- m/s';
+        if (kmhEl) kmhEl.textContent = '(-- km/h)';
+        if (arcsecEl) arcsecEl.textContent = '~--″';
+        if (badgeEl) badgeEl.textContent = 'Nedostupné';
         return;
     }
 
     const jet = state.latestJetStreamMs;
-    jetEl.textContent = `${jet.toFixed(1)} m/s`;
-    kmhEl.textContent = `(${Math.round(jet * 3.6)} km/h)`;
+    if (jetEl) jetEl.textContent = `${jet.toFixed(1)} m/s`;
+    if (kmhEl) kmhEl.textContent = `(${Math.round(jet * 3.6)} km/h)`;
 
+    // Odhad seeingu kombinuje Jet Stream 250 hPa, vertikálny strih (250–850 hPa) a prízemné nárazy
+    const shearFactor = typeof shear === 'number' ? shear / 32 : jet / 35;
     const gustPenalty = typeof gusts === 'number' ? Math.max(0, (gusts - 5) * 0.06) : 0;
-    const seeing = Math.max(0.7, Math.min(4.0, 0.75 + (jet / 22) + gustPenalty));
-    arcsecEl.textContent = `~${seeing.toFixed(1)}″`;
+    const seeing = Math.max(0.7, Math.min(4.5, 0.65 + (jet / 28) + (shearFactor * 0.45) + gustPenalty));
+    if (arcsecEl) arcsecEl.textContent = `~${seeing.toFixed(1)}″`;
 
-    const stabilityPct = Math.max(8, Math.min(100, Math.round(100 - (jet / 60) * 100)));
-    barEl.style.width = `${stabilityPct}%`;
+    const stabilityPct = Math.max(8, Math.min(100, Math.round(100 - ((jet * 0.7 + (shear ?? jet) * 0.3) / 55) * 100)));
+    if (barEl) barEl.style.width = `${stabilityPct}%`;
 
-    if (jet < 20) {
-        badgeEl.textContent = 'Výborný seeing';
-        badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
-        barEl.className = 'h-full bg-emerald-400 rounded-full transition-all';
-    } else if (jet < 35) {
-        badgeEl.textContent = 'Dobrý seeing';
-        badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300';
-        barEl.className = 'h-full bg-sky-400 rounded-full transition-all';
-    } else if (jet < 50) {
-        badgeEl.textContent = 'Priemerný';
-        badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
-        barEl.className = 'h-full bg-amber-400 rounded-full transition-all';
-    } else {
-        badgeEl.textContent = 'Turbulentný';
-        badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300';
-        barEl.className = 'h-full bg-rose-500 rounded-full transition-all';
+    if (badgeEl && barEl) {
+        if (jet < 20 && (shear ?? 0) < 18) {
+            badgeEl.textContent = 'Výborný seeing';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
+            barEl.className = 'h-full bg-emerald-400 rounded-full transition-all';
+        } else if (jet < 35) {
+            badgeEl.textContent = 'Dobrý seeing';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300';
+            barEl.className = 'h-full bg-sky-400 rounded-full transition-all';
+        } else if (jet < 50) {
+            badgeEl.textContent = 'Priemerný';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
+            barEl.className = 'h-full bg-amber-400 rounded-full transition-all';
+        } else {
+            badgeEl.textContent = 'Turbulentný';
+            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300';
+            barEl.className = 'h-full bg-rose-500 rounded-full transition-all';
+        }
     }
 }
 
 function updateTransparencyCard(c) {
     if (!c) return;
-    const visMeters = typeof c.visibility === 'number' ? c.visibility : 10000;
-    const visKm = visMeters / 1000;
+    const rh925 = typeof c.rh925 === 'number' ? Math.round(c.rh925) : null;
+    const rh500 = typeof c.rh500 === 'number' ? Math.round(c.rh500) : null;
+    const rh250 = typeof c.rh250 === 'number' ? Math.round(c.rh250) : null;
     const cirrus = Math.round(c.cloud_cover_high ?? 0);
-    const hum = Math.round(c.relative_humidity_2m ?? 70);
+    const lowCloud = Math.round(c.cloud_cover_low ?? 0);
+    const hum = typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : (rh925 ?? 75);
 
-    document.getElementById('val-visibility').textContent = visKm >= 24 ? '>24 km' : `${visKm.toFixed(1)} km`;
-    document.getElementById('val-cirrus').textContent = `${cirrus}%`;
+    // Zobrazujeme reálne výškové vlhkosti z ALADINa namiesto vymyslenej dohľadnosti
+    const visEl = document.getElementById('val-visibility');
+    if (visEl) {
+        visEl.textContent = (rh925 !== null && rh500 !== null) ? `${rh925}% / ${rh500}%` : '--';
+    }
+    const cirEl = document.getElementById('val-cirrus');
+    if (cirEl) {
+        cirEl.textContent = rh250 !== null ? `${cirrus}% (RH250 ${rh250}%)` : `${cirrus}%`;
+    }
 
-    let score = Math.min(100, (visKm / 24) * 100) - cirrus * 0.45;
-    if (hum > 85) score -= (hum - 85) * 1.2;
+    // Priehľadnosť atmosféry pre DSO z vlhkosti po vrstvách a rias
+    let score = 100;
+    score -= cirrus * 0.50;
+    score -= lowCloud * 0.45;
+    if (rh925 !== null && rh925 > 65) score -= (rh925 - 65) * 0.9;
+    if (rh500 !== null && rh500 > 55) score -= (rh500 - 55) * 0.5;
+    if (hum > 85) score -= (hum - 85) * 1.1;
     score = Math.max(5, Math.min(100, Math.round(score)));
 
     const bar = document.getElementById('bar-transp');
     const badge = document.getElementById('transp-badge');
     const detail = document.getElementById('transp-detail');
+    if (!bar || !badge || !detail) return;
+
     bar.style.width = `${score}%`;
 
     if (score >= 75) {
         badge.textContent = 'Výborná';
         badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300';
         bar.className = 'h-full bg-emerald-400 rounded-full transition-all';
-        detail.textContent = 'Čistý vzduch, vhodné na deep-sky (DSO).';
+        detail.textContent = 'Suchý stĺpec vzduchu, výborný kontrast na DSO.';
     } else if (score >= 45) {
         badge.textContent = 'Priemerná';
         badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
         bar.className = 'h-full bg-amber-400 rounded-full transition-all';
-        detail.textContent = cirrus > 35 ? 'Mierny vysoký zákal (cirrus).' : 'Vyššia vlhkosť mierne znižuje kontrast.';
+        detail.textContent = cirrus > 30
+            ? 'Mierny vysoký zákal (cirrus / vlhkosť v 250 hPa).'
+            : 'Vyššia vlhkosť v spodnej vrstve (925 hPa) mierne znižuje kontrast.';
     } else {
         badge.textContent = 'Slabá / Zákal';
         badge.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300';
         bar.className = 'h-full bg-rose-500 rounded-full transition-all';
-        detail.textContent = visKm < 5 ? 'Hmla alebo nízka dohľadnosť.' : 'Hustá riasa / zákal tlmí slabé objekty.';
+        detail.textContent = lowCloud >= 70 || (rh925 ?? 0) >= 95
+            ? 'Vysoká vlhkosť v hraničnej vrstve / nízka inverzia.'
+            : 'Hustá riasa a vlhký vzduch tlmia slabé objekty.';
     }
 }

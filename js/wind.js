@@ -1,21 +1,14 @@
-import { state } from './config.js';
+import { ALADIN_DATA_URL, state } from './config.js';
 import { formatTimeHM } from './ui.js';
 
 const CARDINALS = ['S', 'SV', 'V', 'JV', 'J', 'JZ', 'Z', 'SZ'];
-const GRID_LATS = [46.8, 47.6, 48.4, 49.2, 50.0, 50.8];
-const GRID_LONS = [16.0, 17.1, 18.2, 19.3, 20.4, 21.5, 22.6, 23.7];
 
 export function degToCardinal(deg) {
     const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
     return CARDINALS[idx];
 }
 
-function speedDirToUV(speed, dirDeg) {
-    const rad = dirDeg * Math.PI / 180;
-    return { u: -speed * Math.sin(rad), v: -speed * Math.cos(rad) };
-}
-
-function speedToRGBA(speed, alpha = 0.36) {
+function speedToRGBA(speed, alpha = 0.38) {
     const stops = [
         { s: 0,  r: 37,  g: 99,  b: 235 },
         { s: 3,  r: 14,  g: 165, b: 233 },
@@ -49,90 +42,146 @@ export const WindModule = (() => {
     let rafId = null;
     let gridReady = false;
     let gridLoading = false;
+    let gridLats = [];
+    let gridLons = [];
     let gridU = null;
     let gridV = null;
+    let activeFrameTime = null;
     let particles = [];
     let width = 0;
     let height = 0;
     let clickPopup = null;
 
-    function sampleWind(lat, lon) {
-        if (gridReady && gridU && gridV) {
-            const latMin = GRID_LATS[0], latMax = GRID_LATS[GRID_LATS.length - 1];
-            const lonMin = GRID_LONS[0], lonMax = GRID_LONS[GRID_LONS.length - 1];
-            const cLat = Math.max(latMin, Math.min(latMax, lat));
-            const cLon = Math.max(lonMin, Math.min(lonMax, lon));
-
-            const fy = ((cLat - latMin) / (latMax - latMin)) * (GRID_LATS.length - 1);
-            const fx = ((cLon - lonMin) / (lonMax - lonMin)) * (GRID_LONS.length - 1);
-            const y0 = Math.floor(fy), y1 = Math.min(GRID_LATS.length - 1, y0 + 1);
-            const x0 = Math.floor(fx), x1 = Math.min(GRID_LONS.length - 1, x0 + 1);
-            const dy = fy - y0, dx = fx - x0;
-
-            const u = (1 - dy) * ((1 - dx) * gridU[y0][x0] + dx * gridU[y0][x1]) + dy * ((1 - dx) * gridU[y1][x0] + dx * gridU[y1][x1]);
-            const v = (1 - dy) * ((1 - dx) * gridV[y0][x0] + dx * gridV[y0][x1]) + dy * ((1 - dx) * gridV[y1][x0] + dx * gridV[y1][x1]);
-            const speed = Math.hypot(u, v);
-            const dirDeg = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
-            return { u, v, speed, dirDeg };
+    function applyWindGridPayload(aladinJson) {
+        const wg = aladinJson?.wind_grid;
+        if (!wg || !Array.isArray(wg.lats) || !Array.isArray(wg.lons) || !Array.isArray(wg.frames) || !wg.frames.length) {
+            return false;
         }
 
-        const fallbackSpd = typeof state.latestCurrentWeather?.wind_speed_10m === 'number' ? state.latestCurrentWeather.wind_speed_10m : 2.5;
-        const fallbackDir = typeof state.latestCurrentWeather?.wind_direction_10m === 'number' ? state.latestCurrentWeather.wind_direction_10m : 270;
-        const { u, v } = speedDirToUV(fallbackSpd, fallbackDir);
-        return { u, v, speed: fallbackSpd, dirDeg: fallbackDir };
+        // Vyberieme časovú snímku najbližšiu k aktuálnemu času
+        const nowMs = Date.now();
+        let bestFrame = wg.frames[0];
+        let minDiff = Infinity;
+        for (const fr of wg.frames) {
+            const diff = Math.abs(new Date(fr.time_utc).getTime() - nowMs);
+            if (diff < minDiff) {
+                minDiff = diff;
+                bestFrame = fr;
+            }
+        }
+
+        const rows = wg.lats.length;
+        const cols = wg.lons.length;
+        const uArr = [];
+        const vArr = [];
+        for (let r = 0; r < rows; r++) {
+            uArr[r] = [];
+            vArr[r] = [];
+            for (let c = 0; c < cols; c++) {
+                const idx = r * cols + c;
+                const uVal = bestFrame.u?.[idx];
+                const vVal = bestFrame.v?.[idx];
+                const valid = typeof uVal === 'number' && typeof vVal === 'number';
+                uArr[r][c] = valid ? uVal : null;
+                vArr[r][c] = valid ? vVal : null;
+            }
+        }
+
+        gridLats = wg.lats;
+        gridLons = wg.lons;
+        gridU = uArr;
+        gridV = vArr;
+        activeFrameTime = bestFrame.time_utc ? new Date(bestFrame.time_utc) : null;
+        gridReady = true;
+
+        const statusEl = document.getElementById('wind-grid-status');
+        if (statusEl) {
+            const tLabel = activeFrameTime ? formatTimeHM(activeFrameTime) : formatTimeHM(new Date());
+            statusEl.textContent = `SHMÚ ALADIN 10 m • snímka ${tLabel}`;
+        }
+
+        if (active) {
+            drawHeatmap();
+            spawnParticles();
+        }
+        return true;
+    }
+
+    function syncFromAladin(aladinJson) {
+        applyWindGridPayload(aladinJson);
+    }
+
+    function sampleWind(lat, lon) {
+        if (!gridReady || !gridU || !gridV || gridLats.length < 2 || gridLons.length < 2) {
+            return null;
+        }
+
+        const latMin = gridLats[0];
+        const latMax = gridLats[gridLats.length - 1];
+        const lonMin = gridLons[0];
+        const lonMax = gridLons[gridLons.length - 1];
+
+        // Mimo domény východného Slovenska v ALADIN mriežke nič nekreslíme
+        if (lat < latMin || lat > latMax || lon < lonMin || lon > lonMax) {
+            return null;
+        }
+
+        const fy = ((lat - latMin) / (latMax - latMin)) * (gridLats.length - 1);
+        const fx = ((lon - lonMin) / (lonMax - lonMin)) * (gridLons.length - 1);
+        const y0 = Math.floor(fy), y1 = Math.min(gridLats.length - 1, y0 + 1);
+        const x0 = Math.floor(fx), x1 = Math.min(gridLons.length - 1, x0 + 1);
+        const dy = fy - y0, dx = fx - x0;
+
+        // Bilineárna interpolácia rešpektujúca null masku mimo hraníc SR
+        const corners = [
+            { w: (1 - dy) * (1 - dx), u: gridU[y0][x0], v: gridV[y0][x0] },
+            { w: (1 - dy) * dx,       u: gridU[y0][x1], v: gridV[y0][x1] },
+            { w: dy * (1 - dx),       u: gridU[y1][x0], v: gridV[y1][x0] },
+            { w: dy * dx,             u: gridU[y1][x1], v: gridV[y1][x1] }
+        ];
+
+        let wSum = 0, uSum = 0, vSum = 0;
+        for (const c of corners) {
+            if (c.u !== null && c.v !== null) {
+                wSum += c.w;
+                uSum += c.w * c.u;
+                vSum += c.w * c.v;
+            }
+        }
+
+        // Ak je bod prevažne v zamaskovanej oblasti (mimo SR), nevymýšľame vietor
+        if (wSum < 0.35) return null;
+
+        const u = uSum / wSum;
+        const v = vSum / wSum;
+        const speed = Math.hypot(u, v);
+        const dirDeg = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+        return { u, v, speed, dirDeg };
     }
 
     async function fetchGrid(force = false) {
-        if (gridLoading || (gridReady && !force)) return;
+        if (gridLoading) return;
+        if (!force && state.aladinData && applyWindGridPayload(state.aladinData)) {
+            return;
+        }
+        if (gridReady && !force) return;
+
         gridLoading = true;
         const statusEl = document.getElementById('wind-grid-status');
-        if (statusEl) statusEl.textContent = 'Načítavam veterné pole...';
-
-        const lats = [], lons = [];
-        for (const la of GRID_LATS) {
-            for (const lo of GRID_LONS) {
-                lats.push(la.toFixed(2));
-                lons.push(lo.toFixed(2));
-            }
-        }
-
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&current=wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`;
+        if (statusEl) statusEl.textContent = 'Načítavam ALADIN veterné pole...';
 
         try {
-            const res = await fetch(url);
-            if (!res.ok) throw new Error('Wind grid HTTP ' + res.status);
+            const url = force ? `${ALADIN_DATA_URL}?t=${Date.now()}` : ALADIN_DATA_URL;
+            const res = await fetch(url, { cache: force ? 'no-store' : 'default' });
+            if (!res.ok) throw new Error('ALADIN JSON HTTP ' + res.status);
             const data = await res.json();
-            const list = Array.isArray(data) ? data : [data];
-
-            const uArr = [], vArr = [];
-            let idx = 0;
-            for (let r = 0; r < GRID_LATS.length; r++) {
-                uArr[r] = [];
-                vArr[r] = [];
-                for (let c = 0; c < GRID_LONS.length; c++) {
-                    const item = list[idx++]?.current || {};
-                    const spd = typeof item.wind_speed_10m === 'number' ? item.wind_speed_10m : 0;
-                    const dir = typeof item.wind_direction_10m === 'number' ? item.wind_direction_10m : 0;
-                    const { u, v } = speedDirToUV(spd, dir);
-                    uArr[r][c] = u;
-                    vArr[r][c] = v;
-                }
-            }
-            gridU = uArr;
-            gridV = vArr;
-            gridReady = true;
-            if (statusEl) statusEl.textContent = `Prízemný vietor (10 m) • ${formatTimeHM(new Date())}`;
-            if (active) {
-                drawHeatmap();
-                spawnParticles();
+            state.aladinData = data;
+            if (!applyWindGridPayload(data)) {
+                throw new Error('Chýba wind_grid v data/aladin.json');
             }
         } catch (err) {
-            console.error('Chyba načítania veterného poľa:', err);
-            if (statusEl) statusEl.textContent = 'Vietor 10 m (lokálny odhad)';
-            if (active) {
-                drawHeatmap();
-                spawnParticles();
-            }
+            console.error('Chyba načítania ALADIN veterného poľa:', err);
+            if (statusEl) statusEl.textContent = 'ALADIN veterné pole nedostupné';
         } finally {
             gridLoading = false;
         }
@@ -156,8 +205,9 @@ export const WindModule = (() => {
         if (!heat || !mapRef || !active || width < 2 || height < 2) return;
         const ctx = heat.getContext('2d');
         ctx.clearRect(0, 0, width, height);
+        if (!gridReady) return;
 
-        const step = 8;
+        const step = 7;
         const sw = Math.ceil(width / step);
         const sh = Math.ceil(height / step);
         const off = document.createElement('canvas');
@@ -172,9 +222,13 @@ export const WindModule = (() => {
             for (let px = 0; px < sw; px++) {
                 const cx = px * step + step * 0.5;
                 const ll = mapRef.containerPointToLatLng([cx, cy]);
-                const { speed } = sampleWind(ll.lat, ll.lng);
-                const [r, g, b, a] = speedToRGBA(speed, 0.36);
+                const sample = sampleWind(ll.lat, ll.lng);
                 const i = (py * sw + px) * 4;
+                if (!sample) {
+                    buf[i + 3] = 0;
+                    continue;
+                }
+                const [r, g, b, a] = speedToRGBA(sample.speed, 0.38);
                 buf[i] = r; buf[i + 1] = g; buf[i + 2] = b; buf[i + 3] = a;
             }
         }
@@ -193,7 +247,7 @@ export const WindModule = (() => {
     }
 
     function spawnParticles() {
-        const count = Math.min(260, Math.max(110, Math.floor((width * height) / 1400)));
+        const count = Math.min(260, Math.max(120, Math.floor((width * height) / 1350)));
         particles = Array.from({ length: count }, createParticle);
         const part = document.getElementById('wind-particle-canvas');
         if (part) part.getContext('2d').clearRect(0, 0, width, height);
@@ -225,7 +279,13 @@ export const WindModule = (() => {
                 continue;
             }
             const ll = mapRef.containerPointToLatLng([p.x, p.y]);
-            const { u, v, speed } = sampleWind(ll.lat, ll.lng);
+            const sample = sampleWind(ll.lat, ll.lng);
+            if (!sample) {
+                particles[i] = createParticle();
+                particles[i].age = 0;
+                continue;
+            }
+            const { u, v, speed } = sample;
             const nx = p.x + u * zoomScale;
             const ny = p.y - v * zoomScale;
 
@@ -289,7 +349,8 @@ export const WindModule = (() => {
         document.getElementById('wind-hud-overlay')?.classList.remove('hidden');
         document.getElementById('radar-controls-bar')?.classList.add('hidden');
         document.getElementById('wind-controls-bar')?.classList.remove('hidden');
-        document.getElementById('radar-timestamp').textContent = 'Vietor (10 m) • Smer & sila prúdenia';
+        const tsEl = document.getElementById('radar-timestamp');
+        if (tsEl) tsEl.textContent = 'SHMÚ ALADIN Vietor (10 m) • Smer & sila prúdenia';
 
         resizeCanvases();
         updateHudFromCurrent(state.latestCurrentWeather);
@@ -353,17 +414,26 @@ export const WindModule = (() => {
 
         mapRef.on('click', e => {
             if (!active) return;
-            const { speed, dirDeg } = sampleWind(e.latlng.lat, e.latlng.lng);
-            const card = degToCardinal(dirDeg);
-            const flowRot = Math.round((dirDeg + 180) % 360);
-            const html = `
-                <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #0f172a; line-height: 1.4;">
-                    <strong>Vietor (10 m)</strong><br>
-                    ${speed.toFixed(1)} m/s (${Math.round(speed * 3.6)} km/h)<br>
-                    Smer: <strong>${card} ${Math.round(dirDeg)}°</strong>
-                    <span style="display:inline-block; transform: rotate(${flowRot}deg); margin-left: 4px;">▲</span>
-                </div>
-            `;
+            const sample = sampleWind(e.latlng.lat, e.latlng.lng);
+            let html;
+            if (!sample) {
+                html = `<div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #0f172a;">
+                    <strong>Mimo mriežky SHMÚ ALADIN</strong><br>
+                    Kliknite do oblasti východného Slovenska.
+                </div>`;
+            } else {
+                const { speed, dirDeg } = sample;
+                const card = degToCardinal(dirDeg);
+                const flowRot = Math.round((dirDeg + 180) % 360);
+                html = `
+                    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #0f172a; line-height: 1.4;">
+                        <strong>ALADIN Vietor (10 m)</strong><br>
+                        ${speed.toFixed(1)} m/s (${Math.round(speed * 3.6)} km/h)<br>
+                        Smer: <strong>${card} ${Math.round(dirDeg)}°</strong>
+                        <span style="display:inline-block; transform: rotate(${flowRot}deg); margin-left: 4px;">▲</span>
+                    </div>
+                `;
+            }
             clickPopup = L.popup({ closeButton: true, offset: [0, -4] })
                 .setLatLng(e.latlng)
                 .setContent(html)
@@ -380,5 +450,5 @@ export const WindModule = (() => {
         spawnParticles();
     }
 
-    return { init, show, hide, fetchGrid, handleResize, updateHudFromCurrent };
+    return { init, show, hide, fetchGrid, syncFromAladin, handleResize, updateHudFromCurrent };
 })();

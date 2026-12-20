@@ -1,55 +1,42 @@
-body {
+html, body {
     background-color: #080b10;
     color: #e2e8f0;
-    -webkit-tap-highlight-color: transparent;
-    transition: filter 0.3s ease;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 
-/* Červený nočný režim na ochranu zraku pri pozorovaní */
+.font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Nočný červený režim pre zachovanie adaptácie očí v teréne */
 body.night-vision {
-    filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.68) contrast(1.15);
+    filter: sepia(100%) hue-rotate(-52deg) saturate(420%) brightness(0.72) contrast(1.1);
 }
 
-.no-scrollbar::-webkit-scrollbar {
-    display: none;
-}
-.no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
-/* Úprava Leaflet mapy */
+/* Leaflet tmavé doladenie */
 .leaflet-container {
-    background: #080b10 !important;
-    font-family: 'Inter', sans-serif !important;
+    background: #080b10;
+    font-family: 'Inter', system-ui, sans-serif;
 }
 .leaflet-control-attribution {
-    background: rgba(8, 11, 16, 0.78) !important;
-    color: #64748b !important;
-    font-size: 9px !important;
+    background: rgba(15, 23, 42, 0.78) !important;
+    color: #94a3b8 !important;
+    font-size: 10px !important;
 }
 .leaflet-control-attribution a {
-    color: #94a3b8 !important;
-}
-.leaflet-bar a {
-    background-color: #11161f !important;
-    color: #e2e8f0 !important;
-    border-color: #1e2736 !important;
+    color: #38bdf8 !important;
 }
 
-/* Posuvník pre radar a SHMÚ animáciu */
-input[type=range].radar-slider {
-    -webkit-appearance: none;
-    background: #1e2736;
+/* Scrollbar pre grafy na úzkych displejoch */
+.chart-scroll::-webkit-scrollbar {
     height: 6px;
-    border-radius: 999px;
 }
-input[type=range].radar-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    height: 16px;
-    width: 16px;
-    border-radius: 50%;
-    background: #38bdf8;
-    cursor: pointer;
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+.chart-scroll::-webkit-scrollbar-track {
+    background: #0d131d;
+    border-radius: 9999px;
+}
+.chart-scroll::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 9999px;
 }

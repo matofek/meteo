@@ -26,7 +26,6 @@ LOCATIONS = {
     "poprad": {"name": "Poprad", "lat": 49.0614, "lon": 20.2979},
 }
 
-# Veterná mriežka pre východné a stredovýchodné Slovensko (body mimo SK masky budú null)
 WIND_LATS = [48.40, 48.60, 48.80, 49.00, 49.20, 49.40]
 WIND_LONS = [19.80, 20.20, 20.60, 21.00, 21.40, 21.80, 22.20]
 
@@ -97,7 +96,6 @@ def find_latest_run() -> tuple[str, str, list[str]]:
 
 
 def fetch_surface_rh_fallback(lat: float, lon: float) -> dict[str, int | None]:
-    """Doplnok (cesta č. 2): len 2m relatívna vlhkosť, rosný bod počítame z teploty ALADINa."""
     params = {
         "latitude": lat,
         "longitude": lon,
