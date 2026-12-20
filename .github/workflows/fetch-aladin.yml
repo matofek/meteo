@@ -1,10 +1,45 @@
-astrometeo-ke/
-├── .github/workflows/
-│   ├── pages.yml          (už je v zipe – publikuje web)
-│   └── fetch-aladin.yml   (nový – ťahá dáta zo SHMÚ)
-├── scripts/
-│   └── fetch_aladin.py    (nový – dekóduje GRIB do JSON)
-├── css/
-├── js/
-├── index.html
-└── ...
+name: Stiahnut SHMU ALADIN 4.5km
+
+on:
+  workflow_dispatch:
+  schedule:
+    # SHMÚ zverejňuje behy ~03:35, 10:15, 15:03, 22:11 (časy v cron sú UTC)
+    - cron: '45 2,3,9,10,14,15,21,22 * * *'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-aladin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repozitára
+        uses: actions/checkout@v4
+
+      - name: Inštalácia ecCodes (GRIB dekodér)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libeccodes-dev
+
+      - name: Nastavenie Pythonu
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Inštalácia Python balíkov
+        run: pip install eccodes numpy requests
+
+      - name: Stiahnutie a spracovanie ALADIN GRIB
+        run: python scripts/fetch_aladin.py
+
+      - name: Uloženie data/aladin.json do repozitára
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/aladin.json data/aladin_inventory.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update SHMU ALADIN data"
+            git push
+          else
+            echo "Žiadne zmeny v dátach."
+          fi
