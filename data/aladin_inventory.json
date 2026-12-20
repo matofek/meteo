@@ -1,0 +1,290 @@
+[
+  {
+    "shortName": "z",
+    "name": "Geopotential",
+    "paramId": 129,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 925,
+    "units": "m**2 s**-2"
+  },
+  {
+    "shortName": "z",
+    "name": "Geopotential",
+    "paramId": 129,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 850,
+    "units": "m**2 s**-2"
+  },
+  {
+    "shortName": "z",
+    "name": "Geopotential",
+    "paramId": 129,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 700,
+    "units": "m**2 s**-2"
+  },
+  {
+    "shortName": "z",
+    "name": "Geopotential",
+    "paramId": 129,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 500,
+    "units": "m**2 s**-2"
+  },
+  {
+    "shortName": "z",
+    "name": "Geopotential",
+    "paramId": 129,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 250,
+    "units": "m**2 s**-2"
+  },
+  {
+    "shortName": "t",
+    "name": "Temperature",
+    "paramId": 130,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 925,
+    "units": "K"
+  },
+  {
+    "shortName": "t",
+    "name": "Temperature",
+    "paramId": 130,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 850,
+    "units": "K"
+  },
+  {
+    "shortName": "t",
+    "name": "Temperature",
+    "paramId": 130,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 700,
+    "units": "K"
+  },
+  {
+    "shortName": "t",
+    "name": "Temperature",
+    "paramId": 130,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 500,
+    "units": "K"
+  },
+  {
+    "shortName": "t",
+    "name": "Temperature",
+    "paramId": 130,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 250,
+    "units": "K"
+  },
+  {
+    "shortName": "u",
+    "name": "U component of wind",
+    "paramId": 131,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 925,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "u",
+    "name": "U component of wind",
+    "paramId": 131,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 850,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "u",
+    "name": "U component of wind",
+    "paramId": 131,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 700,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "u",
+    "name": "U component of wind",
+    "paramId": 131,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 500,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "u",
+    "name": "U component of wind",
+    "paramId": 131,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 250,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "v",
+    "name": "V component of wind",
+    "paramId": 132,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 925,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "v",
+    "name": "V component of wind",
+    "paramId": 132,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 850,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "v",
+    "name": "V component of wind",
+    "paramId": 132,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 700,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "v",
+    "name": "V component of wind",
+    "paramId": 132,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 500,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "v",
+    "name": "V component of wind",
+    "paramId": 132,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 250,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "r",
+    "name": "Relative humidity",
+    "paramId": 157,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 925,
+    "units": "%"
+  },
+  {
+    "shortName": "r",
+    "name": "Relative humidity",
+    "paramId": 157,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 850,
+    "units": "%"
+  },
+  {
+    "shortName": "r",
+    "name": "Relative humidity",
+    "paramId": 157,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 700,
+    "units": "%"
+  },
+  {
+    "shortName": "r",
+    "name": "Relative humidity",
+    "paramId": 157,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 500,
+    "units": "%"
+  },
+  {
+    "shortName": "r",
+    "name": "Relative humidity",
+    "paramId": 157,
+    "typeOfLevel": "isobaricInhPa",
+    "level": 250,
+    "units": "%"
+  },
+  {
+    "shortName": "10u",
+    "name": "10 metre U wind component",
+    "paramId": 165,
+    "typeOfLevel": "heightAboveGround",
+    "level": 10,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "10v",
+    "name": "10 metre V wind component",
+    "paramId": 166,
+    "typeOfLevel": "heightAboveGround",
+    "level": 10,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "ugust",
+    "name": "u-component of wind (gust)",
+    "paramId": 260066,
+    "typeOfLevel": "heightAboveGround",
+    "level": 10,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "vgust",
+    "name": "v-component of wind (gust)",
+    "paramId": 260067,
+    "typeOfLevel": "heightAboveGround",
+    "level": 10,
+    "units": "m s**-1"
+  },
+  {
+    "shortName": "2t",
+    "name": "2 metre temperature",
+    "paramId": 167,
+    "typeOfLevel": "heightAboveGround",
+    "level": 2,
+    "units": "K"
+  },
+  {
+    "shortName": "cape",
+    "name": "Convective available potential energy",
+    "paramId": 59,
+    "typeOfLevel": "entireAtmosphere",
+    "level": 0,
+    "units": "J kg**-1"
+  },
+  {
+    "shortName": "lcc",
+    "name": "Low cloud cover",
+    "paramId": 186,
+    "typeOfLevel": "surface",
+    "level": 0,
+    "units": "(0 - 1)"
+  },
+  {
+    "shortName": "mcc",
+    "name": "Medium cloud cover",
+    "paramId": 187,
+    "typeOfLevel": "surface",
+    "level": 0,
+    "units": "(0 - 1)"
+  },
+  {
+    "shortName": "tcc",
+    "name": "Total cloud cover",
+    "paramId": 164,
+    "typeOfLevel": "surface",
+    "level": 0,
+    "units": "(0 - 1)"
+  },
+  {
+    "shortName": "prmsl",
+    "name": "Pressure reduced to MSL",
+    "paramId": 260074,
+    "typeOfLevel": "meanSea",
+    "level": 0,
+    "units": "Pa"
+  },
+  {
+    "shortName": "tp",
+    "name": "Total precipitation",
+    "paramId": 228,
+    "typeOfLevel": "surface",
+    "level": 0,
+    "units": "m"
+  }
+]
