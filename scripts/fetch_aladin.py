@@ -1,6 +1,5 @@
 import json
 import math
-import os
 import re
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -12,6 +11,7 @@ import requests
 
 BASE_URL = "https://opendata.shmu.sk/meteorology/weather/nwp/aladin/sk/4.5km/"
 MAX_HOURS = 72
+SCHEMA_VERSION = 2
 
 LOCATIONS = {
     "kosice": {"name": "Košice", "lat": 48.7164, "lon": 21.2611},
@@ -27,7 +27,7 @@ WIND_LATS = [48.35, 48.60, 48.85, 49.10, 49.35]
 WIND_LONS = [19.80, 20.25, 20.70, 21.15, 21.60, 22.05]
 
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "AstroMeteo-KE/1.0 (+GitHubActions)"})
+SESSION.headers.update({"User-Agent": "AstroMeteo-KE/2.0 (+GitHubActions)"})
 
 
 def list_hrefs(url: str, pattern: str) -> list[str]:
@@ -37,7 +37,6 @@ def list_hrefs(url: str, pattern: str) -> list[str]:
 
 
 def find_latest_run() -> tuple[str, str, list[str]]:
-    """Nájde najnovší dostupný dátum a beh (0000/0600/1200/1800) s dostatkom hodín."""
     dates = list_hrefs(BASE_URL, r'href="(\d{8})/"')
     for date_str in reversed(dates[-3:]):
         runs = list_hrefs(f"{BASE_URL}{date_str}/", r'href="(\d{4})/"')
@@ -47,21 +46,12 @@ def find_latest_run() -> tuple[str, str, list[str]]:
                 run_url,
                 rf'href="(al-grib_sk_\d{{3}}-{date_str}-{run_str}-nwp-\.grb)"',
             )
-            # Počkáme, kým má beh aspoň 48 hodín, inak vezmeme predchádzajúci kompletný beh
             if len(files) >= 48:
                 return date_str, run_str, files
     raise RuntimeError("Nenašiel sa žiadny kompletný beh modelu ALADIN.")
 
 
-def calc_dew_point(temp_c: float, rh: float) -> float:
-    rh = max(1.0, min(100.0, rh))
-    a, b = 17.625, 243.04
-    gamma = math.log(rh / 100.0) + (a * temp_c) / (b + temp_c)
-    return round((b * gamma) / (a - gamma), 1)
-
-
 def normalize_cloud(val: float) -> int:
-    # GRIB oblačnosť býva 0..1 alebo 0..100
     pct = val * 100.0 if val <= 1.05 else val
     return int(round(max(0.0, min(100.0, pct))))
 
@@ -76,43 +66,51 @@ def build_index_map(lats: np.ndarray, lons: np.ndarray) -> tuple[dict[str, int],
     for lat in WIND_LATS:
         for lon in WIND_LONS:
             d2 = (lats - lat) ** 2 + (lons - lon) ** 2
-            idx = int(np.argmin(d2))
-            wind_idx.append({"lat": lat, "lon": lon, "idx": idx})
+            wind_idx.append({"lat": lat, "lon": lon, "idx": int(np.argmin(d2))})
     return loc_idx, wind_idx
 
 
-def classify_message(short: str, name: str, level_type: str, level: int) -> str | None:
-    s = short.lower()
-    n = name.lower()
-
-    if s in ("2t", "t") and (level == 2 or "2 metre" in n):
+def classify_message(short: str, level_type: str, level: int) -> str | None:
+    if short == "2t" and level_type == "heightAboveGround" and level == 2:
         return "temp_k"
-    if s in ("2d", "d2m") and (level == 2 or "dew" in n):
-        return "dew_k"
-    if s in ("2r", "r", "rh") and (level == 2 or "relative humidity" in n):
-        return "rh"
-    if s in ("10u", "u10") or (s == "u" and level == 10):
+    if short == "10u" and level_type == "heightAboveGround" and level == 10:
         return "u10"
-    if s in ("10v", "v10") or (s == "v" and level == 10):
+    if short == "10v" and level_type == "heightAboveGround" and level == 10:
         return "v10"
-    if s in ("10fg", "fg10", "gust") or "gust" in n:
-        return "gust"
-    if s in ("msl", "prmsl") or "mean sea level" in n:
+    if short == "ugust" and level_type == "heightAboveGround" and level == 10:
+        return "ugust"
+    if short == "vgust" and level_type == "heightAboveGround" and level == 10:
+        return "vgust"
+    if short == "prmsl":
         return "msl_pa"
-    if s in ("tcc",) or "total cloud cover" in n:
+    if short == "tcc":
         return "cloud_total"
-    if s in ("lcc",) or "low cloud cover" in n:
+    if short == "lcc":
         return "cloud_low"
-    if s in ("mcc",) or "medium cloud cover" in n:
+    if short == "mcc":
         return "cloud_mid"
-    if s in ("hcc",) or "high cloud cover" in n:
+    if short == "hcc":
         return "cloud_high"
-    if s in ("tp", "apcp", "prate") or "total precipitation" in n:
+    if short == "tp":
         return "precip"
-    if s == "u" and level_type == "isobaricInhPa" and level in (250, 300):
-        return "u_jet"
-    if s == "v" and level_type == "isobaricInhPa" and level in (250, 300):
-        return "v_jet"
+    if short == "cape":
+        return "cape"
+
+    if level_type == "isobaricInhPa":
+        if short == "u" and level == 250:
+            return "u250"
+        if short == "v" and level == 250:
+            return "v250"
+        if short == "u" and level == 850:
+            return "u850"
+        if short == "v" and level == 850:
+            return "v850"
+        if short == "r" and level == 925:
+            return "rh925"
+        if short == "r" and level == 500:
+            return "rh500"
+        if short == "r" and level == 250:
+            return "rh250"
     return None
 
 
@@ -124,14 +122,17 @@ def main() -> None:
     out_dir = Path("data")
     out_dir.mkdir(exist_ok=True)
 
-    # Zabráni zbytočnému sťahovaniu, ak už rovnaký beh máme
     meta_file = out_dir / "aladin.json"
     run_id = f"{date_str}_{run_str}"
     if meta_file.exists():
         try:
             existing = json.loads(meta_file.read_text(encoding="utf-8"))
-            if existing.get("run_id") == run_id and len(existing.get("times_utc", [])) >= min(len(files), MAX_HOURS + 1):
-                print(f"Beh {run_id} je už aktuálny, preskakujem.")
+            if (
+                existing.get("schema_version") == SCHEMA_VERSION
+                and existing.get("run_id") == run_id
+                and len(existing.get("times_utc", [])) >= min(len(files), MAX_HOURS + 1)
+            ):
+                print(f"Beh {run_id} (v{SCHEMA_VERSION}) je už aktuálny, preskakujem.")
                 return
         except Exception:
             pass
@@ -145,14 +146,13 @@ def main() -> None:
 
     loc_idx = None
     wind_idx = None
-    inventory = []
     times_utc = []
-
     series = {k: [] for k in LOCATIONS}
     wind_frames = []
+    tp_meta = {}
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        for i, (step_h, fname) in enumerate(selected_files):
+        for step_h, fname in selected_files:
             grb_path = Path(tmpdir) / fname
             r = SESSION.get(run_url + fname, timeout=45)
             r.raise_for_status()
@@ -172,24 +172,17 @@ def main() -> None:
                         break
                     try:
                         short = str(eccodes.codes_get(gid, "shortName"))
-                        name = str(eccodes.codes_get(gid, "name"))
                         level_type = str(eccodes.codes_get(gid, "typeOfLevel"))
                         level = int(eccodes.codes_get(gid, "level"))
-                        units = str(eccodes.codes_get(gid, "units"))
-                        param_id = int(eccodes.codes_get(gid, "paramId"))
 
-                        # Uložíme inventár premenných z kroku 001 (000 nemusí mať akumulované zrážky)
-                        if step_h == 1 or (i == 0 and len(selected_files) == 1):
-                            inventory.append({
-                                "shortName": short,
-                                "name": name,
-                                "paramId": param_id,
-                                "typeOfLevel": level_type,
-                                "level": level,
-                                "units": units,
-                            })
+                        if short == "tp" and step_h == 1 and not tp_meta:
+                            for key in ("units", "stepType", "stepRange"):
+                                try:
+                                    tp_meta[key] = str(eccodes.codes_get(gid, key))
+                                except Exception:
+                                    tp_meta[key] = None
 
-                        field = classify_message(short, name, level_type, level)
+                        field = classify_message(short, level_type, level)
                         if field is None:
                             continue
 
@@ -202,7 +195,6 @@ def main() -> None:
                         for k, idx in loc_idx.items():
                             raw_loc[k][field] = float(vals[idx])
 
-                        # Veternú mriežku ukladáme pre prvých 24h (každé 3 hodiny)
                         if step_h <= 24 and step_h % 3 == 0:
                             if field == "u10":
                                 wind_u = [round(float(vals[w["idx"]]), 1) for w in wind_idx]
@@ -212,22 +204,11 @@ def main() -> None:
                         eccodes.codes_release(gid)
 
             if wind_u is not None and wind_v is not None:
-                wind_frames.append({
-                    "time_utc": times_utc[-1],
-                    "u": wind_u,
-                    "v": wind_v,
-                })
+                wind_frames.append({"time_utc": times_utc[-1], "u": wind_u, "v": wind_v})
 
             for k in LOCATIONS:
                 d = raw_loc[k]
                 temp_c = round(d["temp_k"] - 273.15, 1) if "temp_k" in d else None
-                rh = round(d["rh"] * 100.0 if d["rh"] <= 1.05 else d["rh"], 0) if "rh" in d else None
-                if "dew_k" in d:
-                    dew_c = round(d["dew_k"] - 273.15, 1)
-                elif temp_c is not None and rh is not None:
-                    dew_c = calc_dew_point(temp_c, rh)
-                else:
-                    dew_c = None
 
                 u10, v10 = d.get("u10"), d.get("v10")
                 if u10 is not None and v10 is not None:
@@ -236,34 +217,72 @@ def main() -> None:
                 else:
                     w_spd, w_dir = None, None
 
-                uj, vj = d.get("u_jet"), d.get("v_jet")
-                jet_spd = round(math.hypot(uj, vj), 1) if (uj is not None and vj is not None) else None
+                ug, vg = d.get("ugust"), d.get("vgust")
+                gust = round(math.hypot(ug, vg), 1) if (ug is not None and vg is not None) else None
+
+                u250, v250 = d.get("u250"), d.get("v250")
+                jet = round(math.hypot(u250, v250), 1) if (u250 is not None and v250 is not None) else None
+
+                # Vertikálny strih vetra (250 hPa vs 850 hPa) pre odhad seeingu
+                u850, v850 = d.get("u850"), d.get("v850")
+                if None not in (u250, v250, u850, v850):
+                    shear = round(math.hypot(u250 - u850, v250 - v850), 1)
+                else:
+                    shear = None
+
+                cc = normalize_cloud(d["cloud_total"]) if "cloud_total" in d else None
+                cl = normalize_cloud(d["cloud_low"]) if "cloud_low" in d else None
+                cm = normalize_cloud(d["cloud_mid"]) if "cloud_mid" in d else None
+                # Ak GRIB nemá hcc, odhadneme spodnú hranicu vysokej oblačnosti z rozdielu
+                if "cloud_high" in d:
+                    ch = normalize_cloud(d["cloud_high"])
+                elif None not in (cc, cl, cm):
+                    ch = max(0, cc - max(cl, cm))
+                else:
+                    ch = None
 
                 series[k].append({
                     "t": temp_c,
-                    "dp": dew_c,
-                    "rh": int(rh) if rh is not None else None,
                     "ws": w_spd,
                     "wd": w_dir,
-                    "gust": round(d["gust"], 1) if "gust" in d else None,
+                    "gust": gust,
                     "p": round(d["msl_pa"] / 100.0, 1) if "msl_pa" in d else None,
-                    "cc": normalize_cloud(d["cloud_total"]) if "cloud_total" in d else None,
-                    "cl": normalize_cloud(d["cloud_low"]) if "cloud_low" in d else None,
-                    "cm": normalize_cloud(d["cloud_mid"]) if "cloud_mid" in d else None,
-                    "ch": normalize_cloud(d["cloud_high"]) if "cloud_high" in d else None,
-                    "pr_raw": round(d["precip"], 2) if "precip" in d else None,
-                    "jet": jet_spd,
+                    "cc": cc,
+                    "cl": cl,
+                    "cm": cm,
+                    "ch": ch,
+                    "pr_raw": round(d["precip"], 5) if "precip" in d else None,
+                    "cape": int(round(d["cape"])) if "cape" in d else None,
+                    "jet": jet,
+                    "shear": shear,
+                    "rh925": int(round(d["rh925"])) if "rh925" in d else None,
+                    "rh500": int(round(d["rh500"])) if "rh500" in d else None,
+                    "rh250": int(round(d["rh250"])) if "rh250" in d else None,
                 })
 
+    # Prepočet hodinových zrážok z akumulácie (ak je tp kumulatívne)
+    is_accum = tp_meta.get("stepType") == "accum"
+    for k in LOCATIONS:
+        prev_raw = 0.0
+        for row in series[k]:
+            raw = row["pr_raw"]
+            if raw is None:
+                row["pr"] = 0.0
+                continue
+            delta = max(0.0, raw - prev_raw) if is_accum else max(0.0, raw)
+            prev_raw = raw
+            # Ak sú jednotky v metroch (GRIB paramId 228), prepočítame na mm
+            row["pr"] = round(delta * 1000.0, 2) if tp_meta.get("units") == "m" else round(delta, 2)
+
     payload = {
+        "schema_version": SCHEMA_VERSION,
         "source": "SHMÚ ALADIN 4.5 km (CC BY 4.0)",
         "run_id": run_id,
         "run_utc": run_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "tp_meta": tp_meta,
         "times_utc": times_utc,
-        "locations": {
-            k: {**LOCATIONS[k], "hourly": series[k]} for k in LOCATIONS
-        },
+        "locations": {k: {**LOCATIONS[k], "hourly": series[k]} for k in LOCATIONS},
         "wind_grid": {
             "lats": WIND_LATS,
             "lons": WIND_LONS,
@@ -275,11 +294,7 @@ def main() -> None:
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    (out_dir / "aladin_inventory.json").write_text(
-        json.dumps(inventory, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    print(f"Hotovo! Beh {run_id}, hodín: {len(times_utc)}, parametrov v inventári: {len(inventory)}")
+    print(f"Hotovo v{SCHEMA_VERSION}! Beh {run_id}, hodín: {len(times_utc)}, tp_meta: {tp_meta}")
 
 
 if __name__ == "__main__":
