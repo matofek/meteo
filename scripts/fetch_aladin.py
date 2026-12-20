@@ -15,8 +15,7 @@ from urllib3.util.retry import Retry
 BASE_URL = "https://opendata.shmu.sk/meteorology/weather/nwp/aladin/sk/4.5km/"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 MAX_HOURS = 72
-SCHEMA_VERSION = 4
-MISSING_THRESHOLD = 9000.0
+SCHEMA_VERSION = 5
 
 LOCATIONS = {
     "kosice": {"name": "Košice", "lat": 48.7164, "lon": 21.2611},
@@ -34,7 +33,7 @@ WIND_LONS = [19.80, 20.20, 20.60, 21.00, 21.40, 21.80, 22.20]
 
 def make_session() -> requests.Session:
     session = requests.Session()
-    session.headers.update({"User-Agent": "AstroMeteo-KE/4.0 (+GitHubActions)"})
+    session.headers.update({"User-Agent": "AstroMeteo-KE/5.0 (+GitHubActions)"})
     retry = Retry(
         total=4,
         connect=4,
@@ -52,8 +51,12 @@ def make_session() -> requests.Session:
 SESSION = make_session()
 
 
-def is_valid(val: float | None) -> bool:
-    return val is not None and not math.isnan(val) and abs(val) < MISSING_THRESHOLD
+def is_valid(val: float | None, missing_val: float = 9999.0) -> bool:
+    return (
+        val is not None
+        and not math.isnan(val)
+        and not math.isclose(val, missing_val, abs_tol=1e-2)
+    )
 
 
 def fetch_with_retry(url: str, params: dict | None = None, timeout: int = 45, attempts: int = 5) -> requests.Response:
@@ -131,8 +134,10 @@ def normalize_cloud(val: float) -> int:
     return int(round(max(0.0, min(100.0, pct))))
 
 
-def build_index_map(lats: np.ndarray, lons: np.ndarray, vals: np.ndarray) -> tuple[dict[str, int], list[dict]]:
-    valid_mask = np.abs(vals) < MISSING_THRESHOLD
+def build_index_map(
+    lats: np.ndarray, lons: np.ndarray, vals: np.ndarray, missing_val: float
+) -> tuple[dict[str, int], list[dict]]:
+    valid_mask = (~np.isnan(vals)) & (~np.isclose(vals, missing_val, atol=1e-2))
 
     loc_idx = {}
     for key, loc in LOCATIONS.items():
@@ -264,26 +269,35 @@ def main() -> None:
                         if field is None:
                             continue
 
+                        try:
+                            missing_val = float(eccodes.codes_get(gid, "missingValue"))
+                        except Exception:
+                            missing_val = 9999.0
+
                         vals = eccodes.codes_get_array(gid, "values")
                         if loc_idx is None:
                             lats = eccodes.codes_get_array(gid, "latitudes")
                             lons = eccodes.codes_get_array(gid, "longitudes")
-                            loc_idx, wind_idx = build_index_map(lats, lons, vals)
+                            loc_idx, wind_idx = build_index_map(lats, lons, vals, missing_val)
 
                         for k, idx in loc_idx.items():
                             v = float(vals[idx])
-                            if is_valid(v):
+                            if is_valid(v, missing_val):
                                 raw_loc[k][field] = v
 
                         if step_h <= 24 and step_h % 3 == 0:
                             if field == "u10":
                                 wind_u = [
-                                    round(float(vals[w["idx"]]), 1) if is_valid(float(vals[w["idx"]])) else None
+                                    round(float(vals[w["idx"]]), 1)
+                                    if is_valid(float(vals[w["idx"]]), missing_val)
+                                    else None
                                     for w in wind_idx
                                 ]
                             elif field == "v10":
                                 wind_v = [
-                                    round(float(vals[w["idx"]]), 1) if is_valid(float(vals[w["idx"]])) else None
+                                    round(float(vals[w["idx"]]), 1)
+                                    if is_valid(float(vals[w["idx"]]), missing_val)
+                                    else None
                                     for w in wind_idx
                                 ]
                     finally:
@@ -327,8 +341,6 @@ def main() -> None:
 
                 rh2m = rh_fallback[k].get(valid_iso)
                 dp2m = calc_dew_point(temp_c, rh2m) if (temp_c is not None and rh2m is not None) else None
-
-                # SHMÚ ALADIN zapisuje tp priamo ako 1-hodinový úhrn v mm
                 pr_mm = round(max(0.0, d["precip"]), 2) if "precip" in d else 0.0
 
                 series[k].append({
