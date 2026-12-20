@@ -1,0 +1,511 @@
+import { state } from './config.js';
+import { calcAstroIndex } from './ui.js';
+import { getSunPosition } from './astro.js';
+
+const SK_DAYS = ['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'];
+
+let renderedPoints = [];
+let hoverIndex = null;
+
+function weatherCodeMeta(code) {
+    if (code === 0) return { label: 'Jasno', icon: sunSvg('#fbbf24') };
+    if (code === 1 || code === 2) return { label: 'Polojasno', icon: partlyCloudySvg() };
+    if (code === 3) return { label: 'Zamračené', icon: cloudSvg('#94a3b8') };
+    if (code === 45 || code === 48) return { label: 'Hmla', icon: fogSvg() };
+    if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { label: 'Dážď', icon: rainSvg() };
+    if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Sneh', icon: snowSvg() };
+    if ([95, 96, 99].includes(code)) return { label: 'Búrka', icon: stormSvg() };
+    return { label: 'Oblačno', icon: cloudSvg('#94a3b8') };
+}
+
+function sunSvg(color) {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2"><circle cx="12" cy="12" r="4" fill="${color}" fill-opacity="0.25"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>`;
+}
+function cloudSvg(color) {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 19h11a4.5 4.5 0 00.9-8.9A6 6 0 006.7 8.4 4 4 0 006.5 19z"/></svg>`;
+}
+function partlyCloudySvg() {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="1.6"/><path d="M8 19h9.5a3.5 3.5 0 00.7-6.9A4.8 4.8 0 008.7 11a3.2 3.2 0 00-.7 8z" fill="#94a3b8" fill-opacity="0.28" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+}
+function fogSvg() {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round"><path d="M5 10h14M3 14h18M6 18h12"/></svg>`;
+}
+function rainSvg() {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 15h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7.5 3.5 3.5 0 006.5 15z" fill="#64748b" fill-opacity="0.25" stroke="#94a3b8" stroke-width="1.6"/><path d="M8 18l-1 3m5-3l-1 3m5-3l-1 3" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+}
+function snowSvg() {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#94a3b8" fill-opacity="0.2" stroke="#cbd5e1" stroke-width="1.6"/><circle cx="8.5" cy="18.5" r="1.1" fill="#e0f2fe"/><circle cx="12.5" cy="19.5" r="1.1" fill="#e0f2fe"/><circle cx="16" cy="18" r="1.1" fill="#e0f2fe"/></svg>`;
+}
+function stormSvg() {
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#64748b" fill-opacity="0.3" stroke="#94a3b8" stroke-width="1.6"/><path d="M13 14l-2.5 4h2.5l-1.5 3.5L16 16.5h-2.5L15 14" stroke="#facc15" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+}
+
+function calcNightAstroForDay(dayStr, nextDayStr) {
+    const h = state.hourlyData;
+    if (!h || !h.time) return null;
+    let sumCloud = 0, sumLow = 0, sumSpread = 0, sumWind = 0, n = 0;
+
+    for (let i = 0; i < h.time.length; i++) {
+        const ts = h.time[i];
+        const datePart = ts.slice(0, 10);
+        const hr = parseInt(ts.slice(11, 13), 10);
+        const isNight = (datePart === dayStr && hr >= 20) || (nextDayStr && datePart === nextDayStr && hr <= 4);
+        if (!isNight) continue;
+
+        sumCloud += h.cloud_cover?.[i] ?? 50;
+        sumLow += h.cloud_cover_low?.[i] ?? 20;
+        const t = h.temperature_2m?.[i] ?? 10;
+        const dp = h.dew_point_2m?.[i] ?? 5;
+        sumSpread += Math.max(0, t - dp);
+        sumWind += h.wind_speed_10m?.[i] ?? 2;
+        n++;
+    }
+    if (n === 0) return null;
+    return calcAstroIndex(sumCloud / n, sumLow / n, sumSpread / n, sumWind / n);
+}
+
+function updateRangeButtons() {
+    const b48 = document.getElementById('btn-range-48h');
+    const b7d = document.getElementById('btn-range-7d');
+    if (!b48 || !b7d) return;
+    b48.className = state.forecastRange === '48h'
+        ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
+        : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+    b7d.className = state.forecastRange === '7d'
+        ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
+        : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+}
+
+export function renderDailyCards() {
+    const grid = document.getElementById('daily-forecast-grid');
+    const d = state.dailyData;
+    if (!grid || !d || !d.time) return;
+
+    grid.innerHTML = '';
+    const count = Math.min(7, d.time.length);
+
+    for (let i = 0; i < count; i++) {
+        const dayStr = d.time[i];
+        const nextDayStr = d.time[i + 1] || null;
+        const dt = new Date(`${dayStr}T12:00:00`);
+        const dayLabel = i === 0 ? 'Dnes' : i === 1 ? 'Zajtra' : SK_DAYS[dt.getDay()];
+        const dateShort = `${dt.getDate()}.${dt.getMonth() + 1}.`;
+
+        const meta = weatherCodeMeta(d.weather_code?.[i] ?? 3);
+        const tMax = typeof d.temperature_2m_max?.[i] === 'number' ? Math.round(d.temperature_2m_max[i]) : '--';
+        const tMin = typeof d.temperature_2m_min?.[i] === 'number' ? Math.round(d.temperature_2m_min[i]) : '--';
+        const rainMm = typeof d.precipitation_sum?.[i] === 'number' ? d.precipitation_sum[i] : 0;
+        const rainProb = typeof d.precipitation_probability_max?.[i] === 'number' ? Math.round(d.precipitation_probability_max[i]) : 0;
+        const windMax = typeof d.wind_speed_10m_max?.[i] === 'number' ? d.wind_speed_10m_max[i].toFixed(0) : '--';
+        const nightAstro = calcNightAstroForDay(dayStr, nextDayStr);
+
+        let astroCls = 'bg-slate-800 text-slate-400 border-slate-700';
+        if (nightAstro !== null) {
+            if (nightAstro >= 75) astroCls = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+            else if (nightAstro >= 45) astroCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+            else astroCls = 'bg-rose-500/15 text-rose-300 border-rose-500/35';
+        }
+
+        const isSelected = state.forecastRange === `day:${i}`;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = isSelected
+            ? 'text-left p-2.5 rounded-xl bg-sky-500/12 border border-sky-400/60 transition flex flex-col justify-between gap-1.5'
+            : 'text-left p-2.5 rounded-xl bg-obsidian/70 border border-slateborder hover:border-slate-500 transition flex flex-col justify-between gap-1.5';
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-1">
+                <div>
+                    <span class="text-xs font-bold text-white block leading-tight">${dayLabel}</span>
+                    <span class="text-[10px] font-mono text-slate-400">${dateShort}</span>
+                </div>
+                ${meta.icon}
+            </div>
+            <div class="flex items-baseline justify-between font-mono">
+                <span class="text-sm font-bold text-orange-300">${tMax}°</span>
+                <span class="text-xs text-sky-300/80">${tMin}°</span>
+            </div>
+            <div class="text-[10px] font-mono text-slate-400 flex items-center justify-between">
+                <span class="${rainMm > 0.2 ? 'text-blue-300' : 'text-slate-500'}">${rainMm.toFixed(1)} mm</span>
+                <span>${rainProb}% • ${windMax}m/s</span>
+            </div>
+            <div class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono text-center ${astroCls}">
+                Noc Astro: ${nightAstro !== null ? nightAstro + '%' : '--'}
+            </div>
+        `;
+
+        card.addEventListener('click', () => {
+            state.forecastRange = state.forecastRange === `day:${i}` ? '48h' : `day:${i}`;
+            hoverIndex = null;
+            updateRangeButtons();
+            renderDailyCards();
+            drawMeteogram();
+        });
+        grid.appendChild(card);
+    }
+}
+
+function getSliceRange() {
+    const h = state.hourlyData;
+    if (!h || !h.time || !h.time.length) return { start: 0, end: 0 };
+
+    if (state.forecastRange.startsWith('day:')) {
+        const dayIdx = parseInt(state.forecastRange.split(':')[1], 10);
+        const targetDate = state.dailyData?.time?.[dayIdx];
+        if (targetDate) {
+            const start = h.time.findIndex(t => t.startsWith(targetDate));
+            if (start >= 0) {
+                return { start, end: Math.min(h.time.length, start + 24) };
+            }
+        }
+    }
+
+    const nowMs = Date.now();
+    let start = h.time.findIndex(t => new Date(t).getTime() >= nowMs - 1800000);
+    if (start < 0) start = 0;
+
+    if (state.forecastRange === '48h') {
+        return { start, end: Math.min(h.time.length, start + 48) };
+    }
+    return { start, end: h.time.length };
+}
+
+function updateReadout(point) {
+    const el = document.getElementById('meteogram-readout');
+    if (!el) return;
+
+    if (!point) {
+        if (!renderedPoints.length) {
+            el.textContent = 'Načítavam predikciu...';
+            return;
+        }
+        let minT = Infinity, maxT = -Infinity, sumRain = 0;
+        renderedPoints.forEach(p => {
+            if (p.temp < minT) minT = p.temp;
+            if (p.temp > maxT) maxT = p.temp;
+            sumRain += p.rain;
+        });
+        const label = state.forecastRange === '48h'
+            ? 'Nasledujúcich 48h'
+            : state.forecastRange === '7d'
+                ? '7-dňový výhľad'
+                : `${renderedPoints[0].dayShort} ${renderedPoints[0].dateLabel}`;
+        el.innerHTML = `<span class="text-sky-300 font-semibold">${label}:</span> ` +
+            `Teplota <span class="text-orange-300">${minT.toFixed(1)}°..${maxT.toFixed(1)}°C</span> • ` +
+            `Úhrn zrážok <span class="text-blue-300">${sumRain.toFixed(1)} mm</span> ` +
+            `<span class="text-slate-500 hidden sm:inline">• (prejdite po grafe pre detail)</span>`;
+        return;
+    }
+
+    const spread = Math.max(0, point.temp - point.dew);
+    const dewWarn = spread <= 2.0 ? ' <span class="text-rose-400 font-bold">ROSA!</span>' : '';
+    el.innerHTML = `<span class="text-white font-semibold">${point.dayShort} ${point.dateLabel} ${point.hourLabel}</span> • ` +
+        `T <span class="text-orange-300 font-semibold">${point.temp.toFixed(1)}°C</span> • ` +
+        `Ros.bod <span class="text-cyan-300">${point.dew.toFixed(1)}°C</span> (Δ${spread.toFixed(1)}°)${dewWarn} • ` +
+        `Obl. <span class="text-slate-200">${Math.round(point.cloud)}%</span> • ` +
+        `Zrážky <span class="text-blue-300">${point.rain.toFixed(1)} mm (${Math.round(point.rainProb)}%)</span> • ` +
+        `Vietor <span class="text-emerald-300">${point.wind.toFixed(1)} m/s</span>`;
+}
+
+export function drawMeteogram() {
+    const canvas = document.getElementById('meteogram-canvas');
+    const h = state.hourlyData;
+    if (!canvas || !h || !h.time) return;
+
+    const { start, end } = getSliceRange();
+    const count = end - start;
+    if (count < 2) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const cssWidth = Math.max(640, canvas.parentElement.clientWidth || 640);
+    const cssHeight = 225;
+    canvas.width = cssWidth * dpr;
+    canvas.height = cssHeight * dpr;
+
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+    const padL = 38, padR = 36, padT = 26, padB = 28;
+    const plotW = cssWidth - padL - padR;
+    const plotH = cssHeight - padT - padB;
+    const stepX = plotW / (count - 1);
+
+    // Zostavenie bodov + rozsah teplôt a zrážok
+    const pts = [];
+    let minT = Infinity, maxT = -Infinity, maxRain = 2.0;
+
+    for (let i = 0; i < count; i++) {
+        const idx = start + i;
+        const dt = new Date(h.time[idx]);
+        const temp = typeof h.temperature_2m?.[idx] === 'number' ? h.temperature_2m[idx] : 0;
+        const dew = typeof h.dew_point_2m?.[idx] === 'number' ? h.dew_point_2m[idx] : temp - 3;
+        const rain = typeof h.precipitation?.[idx] === 'number' ? h.precipitation[idx] : 0;
+        const rainProb = typeof h.precipitation_probability?.[idx] === 'number' ? h.precipitation_probability[idx] : 0;
+        const cloud = typeof h.cloud_cover?.[idx] === 'number' ? h.cloud_cover[idx] : 0;
+        const wind = typeof h.wind_speed_10m?.[idx] === 'number' ? h.wind_speed_10m[idx] : 0;
+        const sunAlt = getSunPosition(dt, state.currentLoc.lat, state.currentLoc.lon).altitudeDeg;
+
+        minT = Math.min(minT, temp, dew);
+        maxT = Math.max(maxT, temp, dew);
+        maxRain = Math.max(maxRain, rain);
+
+        pts.push({
+            x: padL + i * stepX,
+            dt,
+            temp,
+            dew,
+            rain,
+            rainProb,
+            cloud,
+            wind,
+            sunAlt,
+            dayShort: SK_DAYS[dt.getDay()],
+            dateLabel: `${dt.getDate()}.${dt.getMonth() + 1}.`,
+            hourLabel: `${String(dt.getHours()).padStart(2, '0')}:00`
+        });
+    }
+
+    const tMinAxis = Math.floor((minT - 2) / 2) * 2;
+    const tMaxAxis = Math.ceil((maxT + 2) / 2) * 2;
+    const tSpan = Math.max(4, tMaxAxis - tMinAxis);
+    const rainAxisMax = Math.ceil(maxRain * 1.25);
+
+    const yTemp = v => padT + plotH - ((v - tMinAxis) / tSpan) * plotH;
+    const yRain = v => padT + plotH - (Math.min(v, rainAxisMax) / rainAxisMax) * (plotH * 0.45);
+
+    pts.forEach(p => {
+        p.yT = yTemp(p.temp);
+        p.yD = yTemp(p.dew);
+    });
+    renderedPoints = pts;
+
+    // 1. Pásmo astronomickej tmy (Slnko <= -18°) + jemná noc (<= 0°)
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.sunAlt <= 0) {
+            const bx = Math.max(padL, p.x - stepX / 2);
+            const bw = Math.min(stepX + 0.5, padL + plotW - bx);
+            ctx.fillStyle = p.sunAlt <= -18 ? 'rgba(99, 102, 241, 0.16)' : 'rgba(30, 41, 59, 0.25)';
+            ctx.fillRect(bx, padT, bw, plotH);
+        }
+    }
+
+    // 2. Horný pásik oblačnosti (0..100 % pri hornom okraji)
+    const cloudBandH = 14;
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const alpha = (p.cloud / 100) * 0.55;
+        if (alpha > 0.03) {
+            const bx = Math.max(padL, p.x - stepX / 2);
+            const bw = Math.min(stepX + 0.6, padL + plotW - bx);
+            ctx.fillStyle = `rgba(148, 163, 184, ${alpha.toFixed(2)})`;
+            ctx.fillRect(bx, 6, bw, cloudBandH);
+        }
+    }
+    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'right';
+    ctx.fillText('Obl.', padL - 6, 16);
+
+    // 3. Vodorovná teplotná mriežka (ľavá os °C)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.13)';
+    ctx.lineWidth = 1;
+    ctx.font = '10px "JetBrains Mono", monospace';
+    const gridSteps = 4;
+    for (let g = 0; g <= gridSteps; g++) {
+        const val = tMinAxis + (tSpan * g) / gridSteps;
+        const y = yTemp(val);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(val)}°`, padL - 6, y + 3);
+    }
+
+    // Zvýraznená čiara 0°C (bod mrazu), ak je v rozsahu grafu
+    if (tMinAxis < 0 && tMaxAxis > 0) {
+        const y0 = yTemp(0);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(padL, y0);
+        ctx.lineTo(padL + plotW, y0);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Pravá os zrážok (mm)
+    ctx.fillStyle = '#60a5fa';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${rainAxisMax}mm`, padL + plotW + 5, yRain(rainAxisMax) + 3);
+    ctx.fillText('0mm', padL + plotW + 5, padT + plotH + 3);
+
+    // 4. Zvislé predelníky polnoci (hraničné dni)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < pts.length; i++) {
+        if (pts[i].dt.getHours() === 0) {
+            ctx.beginPath();
+            ctx.moveTo(pts[i].x, padT);
+            ctx.lineTo(pts[i].x, padT + plotH);
+            ctx.stroke();
+        }
+    }
+
+    // 5. Stĺpce zrážok (mm)
+    const barW = Math.max(2, Math.min(12, stepX * 0.62));
+    for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (p.rain > 0) {
+            const y = yRain(p.rain);
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.68)';
+            ctx.fillRect(p.x - barW / 2, y, barW, padT + plotH - y);
+        }
+    }
+
+    // 6. Jemná plocha medzi teplotou a rosným bodom pri riziku rosy (Δ <= 2°C)
+    for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        if ((a.temp - a.dew) <= 2.0 && (b.temp - b.dew) <= 2.0) {
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.yT);
+            ctx.lineTo(b.x, b.yT);
+            ctx.lineTo(b.x, b.yD);
+            ctx.lineTo(a.x, a.yD);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
+            ctx.fill();
+        }
+    }
+
+    // 7. Krivka rosného bodu (prerušovaná azúrová)
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.yD) : ctx.lineTo(p.x, p.yD)));
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.restore();
+
+    // 8. Krivka teploty (výrazná oranžová)
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.yT) : ctx.lineTo(p.x, p.yT)));
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // 9. Popisy osi X
+    ctx.textAlign = 'center';
+    ctx.font = '10px "JetBrains Mono", monospace';
+    if (state.forecastRange === '7d') {
+        for (let i = 0; i < pts.length; i++) {
+            if (pts[i].dt.getHours() === 12) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillText(`${pts[i].dayShort} ${pts[i].dateLabel}`, pts[i].x, cssHeight - 7);
+            }
+        }
+    } else {
+        const stepLbl = state.forecastRange === '48h' ? 6 : 3;
+        for (let i = 0; i < pts.length; i++) {
+            if (i % stepLbl === 0 || i === pts.length - 1) {
+                const hr = pts[i].dt.getHours();
+                ctx.fillStyle = hr === 0 ? '#38bdf8' : '#94a3b8';
+                const txt = hr === 0 ? `${pts[i].dayShort} ${pts[i].dateLabel}` : pts[i].hourLabel;
+                ctx.fillText(txt, pts[i].x, cssHeight - 7);
+            }
+        }
+    }
+
+    // 10. Interaktívny zameriavací kríž pod kurzorom/prstom
+    if (hoverIndex !== null && pts[hoverIndex]) {
+        const hp = pts[hoverIndex];
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hp.x, padT);
+        ctx.lineTo(hp.x, padT + plotH);
+        ctx.stroke();
+
+        // Bod teploty
+        ctx.beginPath();
+        ctx.arc(hp.x, hp.yT, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#fb923c';
+        ctx.fill();
+        ctx.strokeStyle = '#080b10';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Bod rosného bodu
+        ctx.beginPath();
+        ctx.arc(hp.x, hp.yD, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#22d3ee';
+        ctx.fill();
+
+        updateReadout(hp);
+    } else {
+        updateReadout(null);
+    }
+}
+
+function handlePointer(clientX) {
+    const canvas = document.getElementById('meteogram-canvas');
+    if (!canvas || !renderedPoints.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    let best = 0, bestDist = Infinity;
+    for (let i = 0; i < renderedPoints.length; i++) {
+        const dist = Math.abs(renderedPoints[i].x - x);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = i;
+        }
+    }
+    if (hoverIndex !== best) {
+        hoverIndex = best;
+        drawMeteogram();
+    }
+}
+
+export function initForecastControls() {
+    document.getElementById('btn-range-48h')?.addEventListener('click', () => {
+        state.forecastRange = '48h';
+        hoverIndex = null;
+        updateRangeButtons();
+        renderDailyCards();
+        drawMeteogram();
+    });
+    document.getElementById('btn-range-7d')?.addEventListener('click', () => {
+        state.forecastRange = '7d';
+        hoverIndex = null;
+        updateRangeButtons();
+        renderDailyCards();
+        drawMeteogram();
+    });
+
+    const canvas = document.getElementById('meteogram-canvas');
+    if (canvas) {
+        canvas.addEventListener('mousemove', e => handlePointer(e.clientX));
+        canvas.addEventListener('mouseleave', () => {
+            hoverIndex = null;
+            drawMeteogram();
+        });
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches[0]) handlePointer(e.touches[0].clientX);
+        }, { passive: true });
+        canvas.addEventListener('touchmove', e => {
+            if (e.touches[0]) handlePointer(e.touches[0].clientX);
+        }, { passive: true });
+    }
+}
+
+export function renderForecastModule() {
+    hoverIndex = null;
+    updateRangeButtons();
+    renderDailyCards();
+    drawMeteogram();
+}

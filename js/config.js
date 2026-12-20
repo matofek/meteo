@@ -14,6 +14,8 @@ export const SYNODIC_MONTH = 29.530588853;
 export const state = {
     currentLoc: { ...PRESETS.kosice },
     hourlyData: null,
+    dailyData: null,
+    forecastRange: '48h', // '48h' | '7d' | 'day:0'..'day:6'
     latestCurrentWeather: null,
     latestJetStreamMs: null,
     activeLayerType: 'radar' // 'radar' | 'sat' | 'wind'

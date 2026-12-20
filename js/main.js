@@ -15,6 +15,7 @@ import { fetchKpIndex } from './geomag.js';
 import { updateTwilightCard } from './astro.js';
 import { updateMoonSection } from './moon.js';
 import { drawForecastChart } from './chart.js';
+import { initForecastControls, drawMeteogram } from './forecast.js';
 
 function onLocationChanged() {
     updateMapMarker();
@@ -165,6 +166,7 @@ function bindEvents() {
     // Responzívne prekreslenie pri zmene veľkosti okna
     window.addEventListener('resize', () => {
         drawForecastChart();
+        drawMeteogram();
         getMap()?.invalidateSize();
         WindModule.handleResize();
     });
@@ -172,6 +174,7 @@ function bindEvents() {
 
 // Štart aplikácie
 initShmuSavedUrl();
+initForecastControls();
 bindEvents();
 const mapInstance = initMap();
 WindModule.init(mapInstance);

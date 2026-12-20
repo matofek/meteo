@@ -508,6 +508,41 @@
             </div>
         </section>
 
+        <!-- PREDIKCIA: 7-dňová predpoveď & Interaktívny Meteogram -->
+        <section class="bg-slatecard border border-slateborder rounded-2xl p-3.5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm font-semibold text-white">Predpoveď na 7 dní &amp; Meteogram</h2>
+                    <p class="text-[11px] text-slate-400">Kliknite na ľubovoľný deň pre detail • prejdite kurzorom alebo prstom po grafe</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex bg-obsidian p-1 rounded-xl border border-slateborder text-xs">
+                        <button id="btn-range-48h" class="px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">48 hodín</button>
+                        <button id="btn-range-7d" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">7 dní</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Legenda & živý odpočet pod kurzorom -->
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-obsidian/70 border border-slateborder text-[11px]">
+                <div id="meteogram-readout" class="font-mono text-slate-300">Načítavam predikciu...</div>
+                <div class="flex flex-wrap items-center gap-3 text-[10px] font-medium">
+                    <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-0.5 bg-orange-400"></span>Teplota °C</span>
+                    <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-0.5 bg-cyan-400"></span>Rosný bod °C</span>
+                    <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-blue-500/75"></span>Zrážky mm</span>
+                    <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-slate-400/50"></span>Oblačnosť</span>
+                </div>
+            </div>
+
+            <!-- Interaktívny predikčný graf (Meteogram) -->
+            <div class="w-full overflow-x-auto no-scrollbar">
+                <canvas id="meteogram-canvas" class="w-full min-w-[640px] h-[225px] block cursor-crosshair touch-pan-x"></canvas>
+            </div>
+
+            <!-- 7-dňové klikateľné karty s nočným Astro Indexom -->
+            <div id="daily-forecast-grid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2"></div>
+        </section>
+
         <footer class="text-center text-[10px] text-slate-500 font-mono">
             Dáta: Open-Meteo (GFS/ICON), NOAA SWPC (Kp-index), RainViewer, Esri & priame mapy oblačnosti SHMÚ ALADIN • Východné Slovensko
         </footer>

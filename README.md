@@ -21,6 +21,7 @@ astrometeo-ke/
 │   ├── astro.js                # Výpočet polohy Slnka a astronomickej tmy (-18°)
 │   ├── moon.js                 # Fáza Mesiaca (SVG), východ/západ, dátumy fáz
 │   ├── chart.js                # 24-hodinový canvas graf
+│   ├── forecast.js             # 7-dňová predpoveď, nočný Astro Index a meteogram
 │   └── main.js                 # Prepojenie modulov a udalostí
 └── .github/workflows/
     └── pages.yml               # Automatické nasadenie na GitHub Pages
