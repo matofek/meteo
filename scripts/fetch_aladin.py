@@ -249,3 +249,130 @@ def main() -> None:
                     try:
                         short = str(eccodes.codes_get(gid, "shortName"))
                         level_type = str(eccodes.codes_get(gid, "typeOfLevel"))
+                        level = int(eccodes.codes_get(gid, "level"))
+
+                        if short == "tp" and step_h == 1 and not tp_meta:
+                            for key in ("units", "stepType", "stepRange"):
+                                try:
+                                    tp_meta[key] = str(eccodes.codes_get(gid, key))
+                                except Exception:
+                                    tp_meta[key] = None
+
+                        field = classify_message(short, level_type, level)
+                        if field is None:
+                            continue
+
+                        if loc_idx is None:
+                            lats = eccodes.codes_get_array(gid, "latitudes")
+                            lons = eccodes.codes_get_array(gid, "longitudes")
+                            loc_idx, wind_idx = build_index_map(lats, lons)
+
+                        vals = eccodes.codes_get_array(gid, "values")
+                        for k, idx in loc_idx.items():
+                            raw_loc[k][field] = float(vals[idx])
+
+                        if step_h <= 24 and step_h % 3 == 0:
+                            if field == "u10":
+                                wind_u = [round(float(vals[w["idx"]]), 1) for w in wind_idx]
+                            elif field == "v10":
+                                wind_v = [round(float(vals[w["idx"]]), 1) for w in wind_idx]
+                    finally:
+                        eccodes.codes_release(gid)
+
+            if wind_u is not None and wind_v is not None:
+                wind_frames.append({"time_utc": valid_iso, "u": wind_u, "v": wind_v})
+
+            for k in LOCATIONS:
+                d = raw_loc[k]
+                temp_c = round(d["temp_k"] - 273.15, 1) if "temp_k" in d else None
+
+                u10, v10 = d.get("u10"), d.get("v10")
+                if u10 is not None and v10 is not None:
+                    w_spd = round(math.hypot(u10, v10), 1)
+                    w_dir = int(round((math.degrees(math.atan2(-u10, -v10)) + 360) % 360))
+                else:
+                    w_spd, w_dir = None, None
+
+                ug, vg = d.get("ugust"), d.get("vgust")
+                gust = round(math.hypot(ug, vg), 1) if (ug is not None and vg is not None) else None
+
+                u250, v250 = d.get("u250"), d.get("v250")
+                jet = round(math.hypot(u250, v250), 1) if (u250 is not None and v250 is not None) else None
+
+                u850, v850 = d.get("u850"), d.get("v850")
+                if None not in (u250, v250, u850, v850):
+                    shear = round(math.hypot(u250 - u850, v250 - v850), 1)
+                else:
+                    shear = None
+
+                cc = normalize_cloud(d["cloud_total"]) if "cloud_total" in d else None
+                cl = normalize_cloud(d["cloud_low"]) if "cloud_low" in d else None
+                cm = normalize_cloud(d["cloud_mid"]) if "cloud_mid" in d else None
+                if "cloud_high" in d:
+                    ch = normalize_cloud(d["cloud_high"])
+                elif None not in (cc, cl, cm):
+                    ch = max(0, cc - max(cl, cm))
+                else:
+                    ch = None
+
+                rh2m, dp2m = dew_fallback[k].get(valid_iso, (None, None))
+
+                series[k].append({
+                    "t": temp_c,
+                    "dp": dp2m,
+                    "rh": rh2m,
+                    "ws": w_spd,
+                    "wd": w_dir,
+                    "gust": gust,
+                    "p": round(d["msl_pa"] / 100.0, 1) if "msl_pa" in d else None,
+                    "cc": cc,
+                    "cl": cl,
+                    "cm": cm,
+                    "ch": ch,
+                    "pr_raw": round(d["precip"], 5) if "precip" in d else None,
+                    "cape": int(round(d["cape"])) if "cape" in d else None,
+                    "jet": jet,
+                    "shear": shear,
+                    "rh925": int(round(d["rh925"])) if "rh925" in d else None,
+                    "rh500": int(round(d["rh500"])) if "rh500" in d else None,
+                    "rh250": int(round(d["rh250"])) if "rh250" in d else None,
+                })
+
+    is_accum = tp_meta.get("stepType") == "accum"
+    for k in LOCATIONS:
+        prev_raw = 0.0
+        for row in series[k]:
+            raw = row["pr_raw"]
+            if raw is None:
+                row["pr"] = 0.0
+                continue
+            delta = max(0.0, raw - prev_raw) if is_accum else max(0.0, raw)
+            prev_raw = raw
+            row["pr"] = round(delta * 1000.0, 2) if tp_meta.get("units") == "m" else round(delta, 2)
+
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "source": "SHMÚ ALADIN 4.5 km (CC BY 4.0)",
+        "dew_point_source": "Open-Meteo (doplnok pre 2m rosný bod a RH)",
+        "run_id": run_id,
+        "run_utc": run_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "tp_meta": tp_meta,
+        "times_utc": times_utc,
+        "locations": {k: {**LOCATIONS[k], "hourly": series[k]} for k in LOCATIONS},
+        "wind_grid": {
+            "lats": WIND_LATS,
+            "lons": WIND_LONS,
+            "frames": wind_frames,
+        },
+    }
+
+    (out_dir / "aladin.json").write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    print(f"Hotovo v{SCHEMA_VERSION}! Beh {run_id}, hodín: {len(times_utc)}, tp_meta: {tp_meta}")
+
+
+if __name__ == "__main__":
+    main()
