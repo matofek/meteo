@@ -1,0 +1,10 @@
+{
+  "name": "AstroMeteo KE",
+  "short_name": "AstroMeteo",
+  "description": "Počasie, radar, vietor, SHMÚ ALADIN oblačnosť a astro podmienky pre východné Slovensko.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#080b10",
+  "theme_color": "#080b10",
+  "orientation": "any"
+}
