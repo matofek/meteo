@@ -58,7 +58,6 @@ export const WindModule = (() => {
             return false;
         }
 
-        // Vyberieme časovú snímku najbližšiu k aktuálnemu času
         const nowMs = Date.now();
         let bestFrame = wg.frames[0];
         let minDiff = Infinity;
@@ -121,7 +120,6 @@ export const WindModule = (() => {
         const lonMin = gridLons[0];
         const lonMax = gridLons[gridLons.length - 1];
 
-        // Mimo domény východného Slovenska v ALADIN mriežke nič nekreslíme
         if (lat < latMin || lat > latMax || lon < lonMin || lon > lonMax) {
             return null;
         }
@@ -132,7 +130,6 @@ export const WindModule = (() => {
         const x0 = Math.floor(fx), x1 = Math.min(gridLons.length - 1, x0 + 1);
         const dy = fy - y0, dx = fx - x0;
 
-        // Bilineárna interpolácia rešpektujúca null masku mimo hraníc SR
         const corners = [
             { w: (1 - dy) * (1 - dx), u: gridU[y0][x0], v: gridV[y0][x0] },
             { w: (1 - dy) * dx,       u: gridU[y0][x1], v: gridV[y0][x1] },
@@ -149,7 +146,6 @@ export const WindModule = (() => {
             }
         }
 
-        // Ak je bod prevažne v zamaskovanej oblasti (mimo SR), nevymýšľame vietor
         if (wSum < 0.35) return null;
 
         const u = uSum / wSum;
@@ -348,6 +344,7 @@ export const WindModule = (() => {
         document.getElementById('wind-particle-canvas')?.classList.remove('hidden');
         document.getElementById('wind-hud-overlay')?.classList.remove('hidden');
         document.getElementById('radar-controls-bar')?.classList.add('hidden');
+        document.getElementById('clouds-controls-bar')?.classList.add('hidden');
         document.getElementById('wind-controls-bar')?.classList.remove('hidden');
         const tsEl = document.getElementById('radar-timestamp');
         if (tsEl) tsEl.textContent = 'SHMÚ ALADIN Vietor (10 m) • Smer & sila prúdenia';
@@ -367,7 +364,6 @@ export const WindModule = (() => {
         document.getElementById('wind-particle-canvas')?.classList.add('hidden');
         document.getElementById('wind-hud-overlay')?.classList.add('hidden');
         document.getElementById('wind-controls-bar')?.classList.add('hidden');
-        document.getElementById('radar-controls-bar')?.classList.remove('hidden');
         if (clickPopup && mapRef) {
             mapRef.closePopup(clickPopup);
             clickPopup = null;

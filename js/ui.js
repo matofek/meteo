@@ -60,15 +60,12 @@ export function calcAstroIndex(cloudTotal, cloudLow, dewSpread, windMs) {
     const spread = Math.max(0, Number(dewSpread) || 0);
     const wind = Math.max(0, Number(windMs) || 0);
 
-    // Oblačnosť má najväčšiu váhu (nízka oblačnosť/hmla je pre astro kritická)
     let score = 100 - cc * 0.72 - cl * 0.22;
 
-    // Penalizácia za riziko rosenia optiky
     if (spread < 1.0) score -= 18;
     else if (spread < 2.0) score -= 10;
     else if (spread < 3.0) score -= 4;
 
-    // Penalizácia za vietor (stabilita montáže)
     if (wind > 8) score -= 22;
     else if (wind > 5) score -= (wind - 5) * 5;
     else if (wind > 3) score -= (wind - 3) * 2;

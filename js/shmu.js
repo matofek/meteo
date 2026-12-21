@@ -2,7 +2,7 @@ import { formatTimeHM } from './ui.js';
 
 const STORAGE_KEY = 'astrometeo_shmu_base_url_v2';
 const DEFAULT_BASE_URL = 'https://www.shmu.sk/data/datanwp/bigoblacnost/';
-const SHMU_USE_UTC = false; // Ak čas v hlavičke SHMÚ PNG nesedí o 1h (2h v lete), prepni na true
+const SHMU_USE_UTC = false;
 
 let baseUrl = DEFAULT_BASE_URL;
 let frames = [];
@@ -35,7 +35,7 @@ export function initShmuSavedUrl() {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved && saved.trim()) baseUrl = saved.trim();
     } catch {
-        // Ignoruj, ak je localStorage blokovaný
+        // Ignoruj
     }
     const input = document.getElementById('shmu-url-input');
     if (input) input.value = baseUrl;
@@ -44,9 +44,7 @@ export function initShmuSavedUrl() {
 export function buildShmuSequence() {
     frames = [];
     const now = new Date();
-    // Zaokrúhlenie na začiatok aktuálnej hodiny
     const startMs = Math.floor(now.getTime() / 3600000) * 3600000;
-    // Cache-buster obnovovaný každých 10 minút (ako na shmu.sk)
     const cacheBucket = Math.floor(now.getTime() / 600000) * 600;
 
     const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
@@ -138,7 +136,7 @@ export function bindShmuControls() {
         try {
             localStorage.setItem(STORAGE_KEY, baseUrl);
         } catch {
-            // Ignoruj
+            // ignore
         }
         buildShmuSequence();
         showShmuFrame(0);

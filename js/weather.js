@@ -1,6 +1,7 @@
 import { ALADIN_DATA_URL, state } from './config.js';
 import { showBanner, formatDateTimeSK, calcAstroIndex } from './ui.js';
 import { WindModule, degToCardinal } from './wind.js';
+import { CloudsModule } from './clouds.js';
 import { drawForecastChart } from './chart.js';
 import { renderForecastModule } from './forecast.js';
 
@@ -39,26 +40,24 @@ function calcApparentTemp(tempC, rhPct, windMs) {
     const v = Math.max(0, typeof windMs === 'number' ? windMs : 0);
     const rh = Math.max(1, Math.min(100, typeof rhPct === 'number' ? rhPct : 75));
 
-    // Wind chill pre chladné počasie
     if (tempC <= 10 && v > 1.3) {
         const vKmh = v * 3.6;
         return 13.12 + 0.6215 * tempC - 11.37 * Math.pow(vKmh, 0.16) + 0.3965 * tempC * Math.pow(vKmh, 0.16);
     }
 
-    // Steadmanova pocitová teplota
     const e = (rh / 100) * 6.105 * Math.exp((17.27 * tempC) / (237.7 + tempC));
     return tempC + 0.33 * e - 0.70 * v - 4.00;
 }
 
 function deriveDailyWeatherCode(dayStats) {
     const { rainSum, maxCape, avgCloud, avgLowCloud, avgTemp, avgRh } = dayStats;
-    if (maxCape >= 400 && rainSum >= 1.0) return 95; // Búrka
-    if (rainSum >= 0.4 && avgTemp <= 0.5) return 73; // Sneh
-    if (rainSum >= 0.4) return 61;                   // Dážď
-    if (avgRh >= 96 && avgLowCloud >= 85) return 45; // Hmla / nízka inverzia
-    if (avgCloud >= 80) return 3;                    // Zamračené
-    if (avgCloud >= 25) return 2;                    // Polojasno
-    return 0;                                        // Jasno
+    if (maxCape >= 400 && rainSum >= 1.0) return 95;
+    if (rainSum >= 0.4 && avgTemp <= 0.5) return 73;
+    if (rainSum >= 0.4) return 61;
+    if (avgRh >= 96 && avgLowCloud >= 85) return 45;
+    if (avgCloud >= 80) return 3;
+    if (avgCloud >= 25) return 2;
+    return 0;
 }
 
 function resolveAladinLocation(locations, targetLoc) {
@@ -149,7 +148,6 @@ function buildNormalizedSeries(timesUtc, rows) {
         rh250: rows.map(r => r.rh250)
     };
 
-    // Agregácia po lokálnych kalendárnych dňoch (3-dňový / 72h rozsah ALADINa)
     const dayBuckets = new Map();
     for (let i = 0; i < localTimes.length; i++) {
         const dayKey = localTimes[i].slice(0, 10);
@@ -171,7 +169,6 @@ function buildNormalizedSeries(timesUtc, rows) {
 
     const todayLocal = toSlovakLocalIso(new Date().toISOString()).slice(0, 10);
     for (const [dayKey, items] of dayBuckets.entries()) {
-        // Preskočíme minulé dni (ak by bol beh z predchádzajúceho večera) a útržky < 3h na konci 4. dňa
         if (dayKey < todayLocal) continue;
         if (daily.time.length >= 3 && items.length < 6) continue;
         if (daily.time.length >= 4) break;
@@ -265,7 +262,6 @@ export async function fetchWeather(force = false) {
         drawForecastChart();
         renderForecastModule();
 
-        // Aktualizuj popis lokality (pri GPS priznaj najbližší uzol ALADIN)
         if (locLabel) {
             const coords = `${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E`;
             locLabel.textContent = distKm > 2
@@ -292,6 +288,7 @@ export async function fetchWeather(force = false) {
         }
 
         WindModule.syncFromAladin(data);
+        CloudsModule.syncFromAladin(data, force);
     } catch (err) {
         console.error('Chyba načítania SHMÚ ALADIN:', err);
         if (locLabel) {
@@ -391,7 +388,6 @@ function renderCurrentWeather(c) {
 }
 
 export async function fetchJetStream() {
-    // Jet Stream (250 hPa) aj strih vetra (250–850 hPa) teraz pochádzajú priamo zo SHMÚ ALADIN
     if (!state.aladinData) {
         try {
             await loadAladinData(false);
@@ -429,7 +425,6 @@ export function updateSeeingCard() {
     if (jetEl) jetEl.textContent = `${jet.toFixed(1)} m/s`;
     if (kmhEl) kmhEl.textContent = `(${Math.round(jet * 3.6)} km/h)`;
 
-    // Odhad seeingu kombinuje Jet Stream 250 hPa, vertikálny strih (250–850 hPa) a prízemné nárazy
     const shearFactor = typeof shear === 'number' ? shear / 32 : jet / 35;
     const gustPenalty = typeof gusts === 'number' ? Math.max(0, (gusts - 5) * 0.06) : 0;
     const seeing = Math.max(0.7, Math.min(4.5, 0.65 + (jet / 28) + (shearFactor * 0.45) + gustPenalty));
@@ -468,7 +463,6 @@ function updateTransparencyCard(c) {
     const lowCloud = Math.round(c.cloud_cover_low ?? 0);
     const hum = typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : (rh925 ?? 75);
 
-    // Zobrazujeme reálne výškové vlhkosti z ALADINa namiesto vymyslenej dohľadnosti
     const visEl = document.getElementById('val-visibility');
     if (visEl) {
         visEl.textContent = (rh925 !== null && rh500 !== null) ? `${rh925}% / ${rh500}%` : '--';
@@ -478,7 +472,6 @@ function updateTransparencyCard(c) {
         cirEl.textContent = rh250 !== null ? `${cirrus}% (RH250 ${rh250}%)` : `${cirrus}%`;
     }
 
-    // Priehľadnosť atmosféry pre DSO z vlhkosti po vrstvách a rias
     let score = 100;
     score -= cirrus * 0.50;
     score -= lowCloud * 0.45;

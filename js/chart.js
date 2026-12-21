@@ -31,7 +31,6 @@ export function drawForecastChart() {
 
     const yPct = v => padT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
 
-    // 1. Pásmo noci a astronomickej tmy
     for (let i = 0; i < count; i++) {
         const idx = start + i;
         const dt = new Date(utcList[idx]);
@@ -45,7 +44,6 @@ export function drawForecastChart() {
         }
     }
 
-    // 2. Vodorovná mriežka 0..100 %
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
     ctx.font = '10px "JetBrains Mono", monospace';
@@ -60,7 +58,6 @@ export function drawForecastChart() {
         ctx.fillText(`${pct}%`, padL - 5, y + 3);
     }
 
-    // 3. Stĺpce nízkej oblačnosti (najkritickejšia)
     const barW = Math.max(3, Math.min(14, stepX * 0.55));
     for (let i = 0; i < count; i++) {
         const idx = start + i;
@@ -73,7 +70,6 @@ export function drawForecastChart() {
         }
     }
 
-    // 4. Krivka strednej oblačnosti
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
         const x = padL + i * stepX;
@@ -84,7 +80,6 @@ export function drawForecastChart() {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // 5. Krivka vysokej oblačnosti (cirrus)
     ctx.save();
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
@@ -98,7 +93,6 @@ export function drawForecastChart() {
     ctx.stroke();
     ctx.restore();
 
-    // 6. Krivka celkovej oblačnosti
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
         const x = padL + i * stepX;
@@ -109,7 +103,6 @@ export function drawForecastChart() {
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // 7. Spodný farebný prúžok Astro Indexu + popisy hodín
     const stripY = padT + plotH + 6;
     ctx.textAlign = 'center';
     for (let i = 0; i < count; i++) {

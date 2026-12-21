@@ -8,6 +8,7 @@ export const PRESETS = {
 };
 
 export const ALADIN_DATA_URL = './data/aladin.json';
+export const ALADIN_CLOUDS_URL = './data/aladin_clouds.png';
 
 export const RAD = Math.PI / 180;
 export const DEG = 180 / Math.PI;
@@ -25,5 +26,5 @@ export const state = {
     latestCurrentWeather: null,
     latestJetStreamMs: null,
     latestWindShearMs: null,
-    activeLayerType: 'radar' // 'radar' | 'sat' | 'wind'
+    activeLayerType: 'clouds' // 'clouds' | 'radar' | 'sat' | 'wind'
 };

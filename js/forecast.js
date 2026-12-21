@@ -165,7 +165,6 @@ function getSliceRange() {
             if (start >= 0) {
                 let end = start;
                 while (end < h.time.length && h.time[end].startsWith(targetDate)) end++;
-                // Zabezpečíme aspoň 2 body na vykreslenie grafu
                 return { start, end: Math.min(h.time.length, Math.max(end, start + 2)) };
             }
         }
@@ -303,7 +302,6 @@ export function drawMeteogram() {
     });
     renderedPoints = pts;
 
-    // 1. Pásmo astronomickej tmy (Slnko <= -18°) + jemná noc (<= 0°)
     for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
         if (p.sunAlt <= 0) {
@@ -314,7 +312,6 @@ export function drawMeteogram() {
         }
     }
 
-    // 2. Horný pásik oblačnosti (0..100 % pri hornom okraji)
     const cloudBandH = 14;
     for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
@@ -331,7 +328,6 @@ export function drawMeteogram() {
     ctx.textAlign = 'right';
     ctx.fillText('Obl.', padL - 6, 16);
 
-    // 3. Vodorovná teplotná mriežka (ľavá os °C)
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.13)';
     ctx.lineWidth = 1;
     ctx.font = '10px "JetBrains Mono", monospace';
@@ -360,13 +356,11 @@ export function drawMeteogram() {
         ctx.restore();
     }
 
-    // Pravá os zrážok (mm)
     ctx.fillStyle = '#60a5fa';
     ctx.textAlign = 'left';
     ctx.fillText(`${rainAxisMax}mm`, padL + plotW + 5, yRain(rainAxisMax) + 3);
     ctx.fillText('0mm', padL + plotW + 5, padT + plotH + 3);
 
-    // 4. Zvislé predelníky polnoci
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
     ctx.lineWidth = 1;
     for (let i = 1; i < pts.length; i++) {
@@ -378,7 +372,6 @@ export function drawMeteogram() {
         }
     }
 
-    // 5. Stĺpce zrážok (mm)
     const barW = Math.max(2, Math.min(12, stepX * 0.62));
     for (let i = 0; i < pts.length; i++) {
         const p = pts[i];
@@ -389,7 +382,6 @@ export function drawMeteogram() {
         }
     }
 
-    // 6. Plocha medzi teplotou a rosným bodom pri riziku rosy (Δ <= 2°C)
     for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
         if ((a.temp - a.dew) <= 2.0 && (b.temp - b.dew) <= 2.0) {
@@ -404,7 +396,6 @@ export function drawMeteogram() {
         }
     }
 
-    // 7. Krivka rosného bodu (prerušovaná azúrová)
     ctx.save();
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.yD) : ctx.lineTo(p.x, p.yD)));
@@ -414,14 +405,12 @@ export function drawMeteogram() {
     ctx.stroke();
     ctx.restore();
 
-    // 8. Krivka teploty (výrazná oranžová)
     ctx.beginPath();
     pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.yT) : ctx.lineTo(p.x, p.yT)));
     ctx.strokeStyle = '#fb923c';
     ctx.lineWidth = 2.4;
     ctx.stroke();
 
-    // 9. Popisy osi X
     ctx.textAlign = 'center';
     ctx.font = '10px "JetBrains Mono", monospace';
     const stepLbl = state.forecastRange === '72h' ? 8 : state.forecastRange === '48h' ? 6 : 3;
@@ -434,7 +423,6 @@ export function drawMeteogram() {
         }
     }
 
-    // 10. Interaktívny zameriavací kríž pod kurzorom/prstom
     if (hoverIndex !== null && pts[hoverIndex]) {
         const hp = pts[hoverIndex];
         ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';

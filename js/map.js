@@ -15,7 +15,7 @@ export function initMap() {
         zoomControl: true
     });
 
-   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 18,
         className: 'dark-basemap'
@@ -25,7 +25,7 @@ export function initMap() {
         radius: 6,
         color: '#38bdf8',
         fillColor: '#0ea5e9',
-        fillOpacity: 0.9,
+        fillOpacity: 0.92,
         weight: 2
     }).addTo(map).bindTooltip(state.currentLoc.name, { direction: 'top' });
 
@@ -57,13 +57,13 @@ export async function fetchRainViewer() {
         const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
         if (!res.ok) throw new Error('RainViewer HTTP ' + res.status);
         rvData = await res.json();
-        if (state.activeLayerType !== 'wind') {
+        if (state.activeLayerType === 'radar' || state.activeLayerType === 'sat') {
             buildRadarLayers();
         }
     } catch (err) {
         console.error('RainViewer chyba:', err);
         const tsEl = document.getElementById('radar-timestamp');
-        if (tsEl && state.activeLayerType !== 'wind') {
+        if (tsEl && (state.activeLayerType === 'radar' || state.activeLayerType === 'sat')) {
             tsEl.textContent = 'Radar/Satelit dočasne nedostupný';
         }
     }
@@ -94,7 +94,7 @@ export function buildRadarLayers() {
 
     radarLayers = frames.map(f => ({
         time: f.time,
-        layer: L.tileLayer(f.url, { opacity: 0, zIndex: 200, maxNativeZoom: 7 })
+        layer: L.tileLayer(f.url, { opacity: 0, zIndex: 250, maxNativeZoom: 7 })
     }));
 
     radarLayers.forEach(item => item.layer.addTo(map));
@@ -104,7 +104,6 @@ export function buildRadarLayers() {
         scrubber.max = String(Math.max(0, radarLayers.length - 1));
     }
 
-    // Predvolene zobrazíme poslednú reálnu snímku
     const defaultIdx = state.activeLayerType === 'radar'
         ? Math.max(0, (rvData.radar?.past?.length || 1) - 1)
         : radarLayers.length - 1;

@@ -28,6 +28,11 @@ body.night-vision {
     color: #38bdf8 !important;
 }
 
+/* Tmavý podklad z OpenStreetMap bez API kľúča (neovplyvňuje WebGL oblačnosť, radar ani vietor) */
+.dark-basemap {
+    filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(70%);
+}
+
 /* Scrollbar pre grafy na úzkych displejoch */
 .chart-scroll::-webkit-scrollbar {
     height: 6px;
@@ -39,8 +44,4 @@ body.night-vision {
 .chart-scroll::-webkit-scrollbar-thumb {
     background: #334155;
     border-radius: 9999px;
-}
-/* Tmavý podklad z OpenStreetMap bez API kľúča (neovplyvňuje radar ani vietor) */
-.dark-basemap {
-    filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(94%) saturate(70%);
 }

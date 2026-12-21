@@ -76,7 +76,6 @@
 
         <!-- Horný dashboard: Aktuálne podmienky (ALADIN) + Oblačnosť + Astro Index -->
         <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
-            <!-- Karta aktuálnych podmienok -->
             <div class="lg:col-span-5 bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between">
                 <div class="flex items-start justify-between gap-3">
                     <div>
@@ -113,7 +112,6 @@
                     </div>
                 </div>
 
-                <!-- Varovanie na rosenie optiky -->
                 <div id="dew-warning" class="mt-2.5 px-3 py-1.5 rounded-xl border border-slateborder bg-obsidian/60 flex items-center justify-between text-xs">
                     <div class="flex items-center gap-2">
                         <span id="dew-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
@@ -197,9 +195,8 @@
             </div>
         </section>
 
-        <!-- Astro metriky: Seeing (Jet Stream 250 hPa), Priehľadnosť (RH 925/500), Mesiac, Kp-index -->
+        <!-- Astro metriky -->
         <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            <!-- Seeing & Jet Stream (SHMÚ ALADIN 250 hPa + strih vetra) -->
             <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Seeing &amp; Jet Stream 250 hPa</span>
@@ -221,7 +218,6 @@
                 </div>
             </div>
 
-            <!-- Priehľadnosť atmosféry -->
             <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Priehľadnosť (DSO)</span>
@@ -243,7 +239,6 @@
                 <p id="transp-detail" class="text-[11px] text-slate-400">Načítavam profil vlhkosti ALADIN...</p>
             </div>
 
-            <!-- Mesiac -->
             <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Fáza Mesiaca</span>
@@ -264,7 +259,6 @@
                 </div>
             </div>
 
-            <!-- Geomagnetická aktivita (NOAA Kp) -->
             <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Geomag. aktivita (Kp)</span>
@@ -281,16 +275,17 @@
             </div>
         </section>
 
-        <!-- Interaktívna mapa (Radar / IR Satelit / ALADIN Vietor) + SHMÚ Oblačnosť PNG -->
+        <!-- Interaktívna mapa (ALADIN WebGL Oblačnosť / Radar / IR Satelit / ALADIN Vietor) + SHMÚ PNG -->
         <section class="bg-slatecard border border-slateborder rounded-2xl p-3 sm:p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 text-xs">
-                    <button id="tab-radar" type="button" class="px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">Mapa &amp; Vietor</button>
-                    <button id="tab-shmu-obl" type="button" class="px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">SHMÚ Oblačnosť (PNG)</button>
+                    <button id="tab-radar" type="button" class="px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">Interaktívna mapa</button>
+                    <button id="tab-shmu-obl" type="button" class="px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">SHMÚ PNG (záloha)</button>
                 </div>
 
-                <div id="radar-subcontrols" class="flex items-center gap-1.5 text-xs">
-                    <button id="layer-radar" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">Zrážky</button>
+                <div id="radar-subcontrols" class="flex items-center gap-1.5 text-xs flex-wrap">
+                    <button id="layer-clouds" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">ALADIN Oblačnosť</button>
+                    <button id="layer-radar" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">Zrážky</button>
                     <button id="layer-sat" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">IR Satelit</button>
                     <button id="layer-wind" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">ALADIN Vietor</button>
                 </div>
@@ -298,15 +293,26 @@
                 <span id="radar-timestamp" class="text-xs font-mono text-slate-400">Načítavam mapu...</span>
             </div>
 
-            <!-- Pohľad 1: Leaflet mapa + Wind Canvas overlay -->
+            <!-- Pohľad 1: Leaflet mapa + WebGL Oblačnosť + Wind Canvas -->
             <div id="view-radar" class="space-y-2.5">
-                <div class="relative w-full h-[360px] sm:h-[430px] rounded-xl overflow-hidden border border-slateborder">
-                    <div id="radar-map" class="w-full h-full z-10"></div>
-                    <canvas id="wind-heat-canvas" class="hidden absolute inset-0 pointer-events-none z-20"></canvas>
-                    <canvas id="wind-particle-canvas" class="hidden absolute inset-0 pointer-events-none z-30"></canvas>
+                <div class="relative w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-slateborder">
+                    <div id="radar-map" class="w-full h-full"></div>
+                    <canvas id="wind-heat-canvas" class="hidden absolute inset-0 pointer-events-none z-[450]"></canvas>
+                    <canvas id="wind-particle-canvas" class="hidden absolute inset-0 pointer-events-none z-[460]"></canvas>
+
+                    <!-- HUD pre WebGL vrstvu ALADIN oblačnosti -->
+                    <div id="cloud-hud-overlay" class="hidden absolute top-3 right-3 z-[800] bg-slatecard/90 backdrop-blur border border-slateborder rounded-xl p-2.5 w-48 shadow-lg">
+                        <div class="flex items-center justify-between gap-1">
+                            <span id="cloud-hud-layer" class="text-[10px] uppercase tracking-wider text-sky-300 font-semibold truncate">Celková oblačnosť</span>
+                        </div>
+                        <div id="cloud-hud-time" class="text-[10px] font-mono text-slate-400 mt-0.5">--</div>
+                        <div id="cloud-hud-vals" class="text-[11px] font-mono space-y-0.5 mt-1.5 pt-1.5 border-t border-slateborder/80">
+                            <span class="text-slate-400">Načítavam...</span>
+                        </div>
+                    </div>
 
                     <!-- HUD pre veternú vrstvu -->
-                    <div id="wind-hud-overlay" class="hidden absolute top-3 right-3 z-40 bg-slatecard/90 backdrop-blur border border-slateborder rounded-xl p-2.5 w-52 shadow-lg">
+                    <div id="wind-hud-overlay" class="hidden absolute top-3 right-3 z-[800] bg-slatecard/90 backdrop-blur border border-slateborder rounded-xl p-2.5 w-52 shadow-lg">
                         <div class="flex items-center justify-between">
                             <span class="text-[10px] uppercase tracking-wider text-slate-400">ALADIN 10m</span>
                             <span id="wind-hud-arrow" class="inline-block text-sky-300 text-xs transition-transform">▲</span>
@@ -323,8 +329,43 @@
                     </div>
                 </div>
 
+                <!-- Ovládanie WebGL ALADIN Oblačnosti -->
+                <div id="clouds-controls-bar" class="space-y-2.5 bg-obsidian/60 border border-slateborder rounded-xl p-2.5 sm:p-3">
+                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                        <button id="btn-clouds-play" type="button" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition shrink-0">▶ Prehrať</button>
+                        <input id="clouds-scrubber" type="range" min="0" max="72" step="0.25" value="0" class="w-full accent-sky-400">
+                        <span id="clouds-time-pill" class="text-xs font-mono text-slate-300 shrink-0 whitespace-nowrap">--</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-slateborder/70">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 border border-sky-400/50 text-sky-200 transition" data-cloud-mode="total">Celková</button>
+                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="low">Nízka (inverzia)</button>
+                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="mid">Stredná</button>
+                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="high">Vysoká (cirrus)</button>
+                        </div>
+
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <div class="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
+                                <span>0%</span>
+                                <span id="clouds-legend-bar" class="w-24 h-2 rounded-full inline-block border border-slateborder"></span>
+                                <span>100%</span>
+                            </div>
+                            <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                                <span>Krytie:</span>
+                                <input id="clouds-opacity" type="range" min="25" max="100" value="82" class="w-16 accent-sky-400">
+                                <span id="clouds-opacity-val" class="text-slate-300 w-7">82%</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <span id="clouds-status" class="text-[11px] font-mono text-slate-400">Inicializujem WebGL vrstvu SHMÚ ALADIN...</span>
+                    </div>
+                </div>
+
                 <!-- Ovládanie RainViewer -->
-                <div id="radar-controls-bar" class="flex items-center gap-3">
+                <div id="radar-controls-bar" class="hidden flex items-center gap-3">
                     <button id="btn-play" type="button" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition shrink-0">▶ Prehrať</button>
                     <input id="radar-scrubber" type="range" min="0" max="0" value="0" class="w-full accent-sky-400">
                 </div>
@@ -336,7 +377,7 @@
                 </div>
             </div>
 
-            <!-- Pohľad 2: SHMÚ PNG Oblačnosť -->
+            <!-- Pohľad 2: SHMÚ PNG Oblačnosť (záloha) -->
             <div id="view-shmu-obl" class="hidden space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <span id="shmu-timestamp" class="text-xs font-mono text-sky-300">SHMÚ ALADIN Oblačnosť</span>
@@ -401,11 +442,10 @@
                 <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-500/35 inline-block rounded-sm"></span>Astro tma</span>
             </div>
 
-            <!-- Denné karty (max 3-4 dni pokryté 72h behom ALADINa) -->
             <div id="daily-forecast-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"></div>
         </section>
 
-        <!-- Pätička s povinnou licenciou SHMÚ CC BY 4.0 -->
+        <!-- Pätička -->
         <footer class="text-center text-[11px] font-mono text-slate-500 py-2 space-y-0.5">
             <p>Zdroj meteorologických dát: <a href="https://opendata.shmu.sk" target="_blank" rel="noopener" class="text-sky-400/80 hover:text-sky-300">SHMÚ ALADIN 4.5 km (CC BY 4.0)</a> • Doplnok 2m RH pre rosný bod: Open-Meteo • Radar: RainViewer • Kp-index: NOAA SWPC</p>
         </footer>

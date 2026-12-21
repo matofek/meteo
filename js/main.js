@@ -6,6 +6,7 @@ import {
     toggleAnimation, stopAnimation
 } from './map.js';
 import { WindModule } from './wind.js';
+import { CloudsModule } from './clouds.js';
 import {
     initShmuSavedUrl, buildShmuSequence, showShmuFrame,
     stopShmuPlay, bindShmuControls, getShmuIndex
@@ -23,6 +24,41 @@ function onLocationChanged() {
     updateTwilightCard();
     fetchWeather(false);
     WindModule.updateHudFromCurrent(state.latestCurrentWeather);
+    CloudsModule.updateHud();
+}
+
+function setSubLayerBtnStyle(activeId) {
+    ['layer-clouds', 'layer-radar', 'layer-sat', 'layer-wind'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = id === activeId
+            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
+            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+    });
+}
+
+function activateSubLayer(type) {
+    state.activeLayerType = type;
+
+    if (type === 'clouds') {
+        setSubLayerBtnStyle('layer-clouds');
+        stopAnimation();
+        clearRadarLayers();
+        WindModule.hide();
+        CloudsModule.show();
+    } else if (type === 'wind') {
+        setSubLayerBtnStyle('layer-wind');
+        stopAnimation();
+        clearRadarLayers();
+        CloudsModule.hide();
+        WindModule.show();
+    } else {
+        setSubLayerBtnStyle(type === 'sat' ? 'layer-sat' : 'layer-radar');
+        CloudsModule.hide();
+        WindModule.hide();
+        document.getElementById('radar-controls-bar')?.classList.remove('hidden');
+        buildRadarLayers();
+    }
 }
 
 function switchMainTab(tab) {
@@ -44,10 +80,12 @@ function switchMainTab(tab) {
         setTimeout(() => {
             getMap()?.invalidateSize();
             if (state.activeLayerType === 'wind') WindModule.show();
+            else if (state.activeLayerType === 'clouds') CloudsModule.show();
         }, 100);
     } else {
         stopAnimation();
         WindModule.hide();
+        CloudsModule.hide();
         tabShmu.className = 'px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition';
         tabRadar.className = 'px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
         viewShmu.classList.remove('hidden');
@@ -58,18 +96,7 @@ function switchMainTab(tab) {
     }
 }
 
-function setSubLayerBtnStyle(activeId) {
-    ['layer-radar', 'layer-sat', 'layer-wind'].forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.className = id === activeId
-            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
-    });
-}
-
 function bindEvents() {
-    // Mestá (presety)
     document.querySelectorAll('.preset-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const key = btn.dataset.preset;
@@ -80,7 +107,6 @@ function bindEvents() {
         });
     });
 
-    // GPS poloha
     document.getElementById('btn-gps')?.addEventListener('click', () => {
         if (!navigator.geolocation) {
             showBanner('Prehliadač nepodporuje geolokáciu.', 'error');
@@ -104,7 +130,6 @@ function bindEvents() {
         );
     });
 
-    // Obnoviť všetko
     document.getElementById('btn-refresh')?.addEventListener('click', () => {
         buildShmuSequence();
         updateMoonSection();
@@ -115,10 +140,9 @@ function bindEvents() {
         if (!document.getElementById('view-shmu-obl').classList.contains('hidden')) {
             showShmuFrame(getShmuIndex());
         }
-        showBanner('Obnovujem dáta SHMÚ ALADIN, radar a astro výpočty...', 'info');
+        showBanner('Obnovujem dáta SHMÚ ALADIN, WebGL oblačnosť, radar a astro výpočty...', 'info');
     });
 
-    // Nočný červený režim
     document.getElementById('btn-night')?.addEventListener('click', e => {
         const isNight = document.body.classList.toggle('night-vision');
         e.currentTarget.className = isNight
@@ -126,47 +150,28 @@ function bindEvents() {
             : 'px-3 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-rose-300 hover:border-rose-500/50 transition flex items-center gap-1.5';
     });
 
-    // Hlavné záložky (Radar vs SHMÚ Oblačnosť)
     document.getElementById('tab-radar')?.addEventListener('click', () => switchMainTab('radar'));
     document.getElementById('tab-shmu-obl')?.addEventListener('click', () => switchMainTab('shmu'));
 
-    // Podvrstvy mapy
-    document.getElementById('layer-radar')?.addEventListener('click', () => {
-        state.activeLayerType = 'radar';
-        setSubLayerBtnStyle('layer-radar');
-        WindModule.hide();
-        buildRadarLayers();
-    });
-    document.getElementById('layer-sat')?.addEventListener('click', () => {
-        state.activeLayerType = 'sat';
-        setSubLayerBtnStyle('layer-sat');
-        WindModule.hide();
-        buildRadarLayers();
-    });
-    document.getElementById('layer-wind')?.addEventListener('click', () => {
-        state.activeLayerType = 'wind';
-        setSubLayerBtnStyle('layer-wind');
-        stopAnimation();
-        clearRadarLayers();
-        WindModule.show();
-    });
+    document.getElementById('layer-clouds')?.addEventListener('click', () => activateSubLayer('clouds'));
+    document.getElementById('layer-radar')?.addEventListener('click', () => activateSubLayer('radar'));
+    document.getElementById('layer-sat')?.addEventListener('click', () => activateSubLayer('sat'));
+    document.getElementById('layer-wind')?.addEventListener('click', () => activateSubLayer('wind'));
 
-    // Ovládanie RainViewer animácie
     document.getElementById('btn-play')?.addEventListener('click', toggleAnimation);
     document.getElementById('radar-scrubber')?.addEventListener('input', e => {
         stopAnimation();
         showRadarFrame(parseInt(e.target.value, 10));
     });
 
-    // Ovládanie SHMÚ prehrávača
     bindShmuControls();
 
-    // Responzívne prekreslenie pri zmene veľkosti okna
     window.addEventListener('resize', () => {
         drawForecastChart();
         drawMeteogram();
         getMap()?.invalidateSize();
         WindModule.handleResize();
+        CloudsModule.handleResize();
     });
 }
 
@@ -177,6 +182,8 @@ bindEvents();
 setPresetActive('kosice');
 const mapInstance = initMap();
 WindModule.init(mapInstance);
+CloudsModule.init(mapInstance);
+activateSubLayer(state.activeLayerType);
 buildShmuSequence();
 updateMoonSection();
 updateTwilightCard();

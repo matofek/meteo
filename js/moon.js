@@ -1,12 +1,11 @@
 import { RAD, DEG, SYNODIC_MONTH, state } from './config.js';
 
-// Referenčný nov: 6. január 2000 18:14 UTC
 const REF_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
 
 function getMoonPhaseInfo(date) {
     const daysSince = (date.getTime() - REF_NEW_MOON_MS) / 86400000;
     const age = ((daysSince % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
-    const phase = age / SYNODIC_MONTH; // 0 = nov, 0.5 = spln
+    const phase = age / SYNODIC_MONTH;
     const illum = Math.round(((1 - Math.cos(phase * 2 * Math.PI)) / 2) * 100);
 
     let name = 'Nov';
@@ -23,7 +22,6 @@ function getMoonPhaseInfo(date) {
 }
 
 function getMoonAltitudeDeg(date, lat, lon) {
-    // Kompaktná geocentrická poloha Mesiaca (presnosť ~1-2°, dostatočná na indikáciu nad/pod obzorom)
     const d = (date.getTime() / 86400000 + 2440587.5) - 2451545.0;
     const L = (218.316 + 13.176396 * d) * RAD;
     const M = (134.963 + 13.064993 * d) * RAD;

@@ -17,7 +17,6 @@ export function getSunPosition(date, lat, lon) {
     const dec = Math.asin(sinDec);
     const ra = Math.atan2(Math.cos(epsilon) * Math.sin(lambda), Math.cos(lambda));
 
-    // GMST v stupňoch
     const gmst = (280.46061837 + 360.98564736629 * n) % 360;
     const lmst = (gmst + lon) * RAD;
     let ha = lmst - ra;
@@ -50,7 +49,6 @@ function findCrossing(startMs, endMs, thresholdDeg, goingDown, lat, lon) {
             : (prevAlt <= thresholdDeg && alt > thresholdDeg);
 
         if (crossed) {
-            // Bisekcia pre presnosť na sekundy
             let lo = prevT, hi = t;
             for (let k = 0; k < 10; k++) {
                 const mid = (lo + hi) / 2;
@@ -70,7 +68,6 @@ export function updateTwilightCard() {
     const { lat, lon } = state.currentLoc;
     const now = new Date();
 
-    // Začneme od lokálneho poludnia príslušnej noci (ak je po polnoci pred 12:00, hľadáme noc, ktorá práve končí)
     const base = new Date(now);
     if (base.getHours() < 12) {
         base.setDate(base.getDate() - 1);
