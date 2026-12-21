@@ -8,7 +8,7 @@ export function degToCardinal(deg) {
     return CARDINALS[idx];
 }
 
-function speedToRGBA(speed, alpha = 0.38) {
+function speedToRGBA(speed, alpha = 0.36) {
     const stops = [
         { s: 0,  r: 37,  g: 99,  b: 235 },
         { s: 3,  r: 14,  g: 165, b: 233 },
@@ -40,6 +40,10 @@ export const WindModule = (() => {
     let active = false;
     let animateParticles = true;
     let rafId = null;
+    let lastTickMs = 0;
+    let accumSec = 0;
+    const FIXED_STEP = 1 / 60;
+
     let gridReady = false;
     let gridLoading = false;
     let gridLats = [];
@@ -224,7 +228,7 @@ export const WindModule = (() => {
                     buf[i + 3] = 0;
                     continue;
                 }
-                const [r, g, b, a] = speedToRGBA(sample.speed, 0.38);
+                const [r, g, b, a] = speedToRGBA(sample.speed, 0.36);
                 buf[i] = r; buf[i + 1] = g; buf[i + 2] = b; buf[i + 3] = a;
             }
         }
@@ -237,35 +241,35 @@ export const WindModule = (() => {
         return {
             x: Math.random() * width,
             y: Math.random() * height,
-            age: Math.floor(Math.random() * 65),
-            maxAge: 55 + Math.floor(Math.random() * 45)
+            age: Math.floor(Math.random() * 110),
+            maxAge: 95 + Math.floor(Math.random() * 80)
         };
     }
 
     function spawnParticles() {
-        const count = Math.min(260, Math.max(120, Math.floor((width * height) / 1350)));
+        const count = Math.min(240, Math.max(110, Math.floor((width * height) / 1500)));
         particles = Array.from({ length: count }, createParticle);
         const part = document.getElementById('wind-particle-canvas');
         if (part) part.getContext('2d').clearRect(0, 0, width, height);
     }
 
-    function stepParticles() {
-        if (!active || !animateParticles || !mapRef) {
-            rafId = null;
-            return;
-        }
+    function advanceParticlesOnce(dtSec) {
         const part = document.getElementById('wind-particle-canvas');
-        if (!part) return;
+        if (!part || !mapRef) return;
         const ctx = part.getContext('2d');
 
+        // Plynulé doznievanie stôp pri zamknutom 60 Hz kroku
         ctx.globalCompositeOperation = 'destination-in';
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.89)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
         ctx.fillRect(0, 0, width, height);
         ctx.globalCompositeOperation = 'source-over';
 
-        ctx.lineWidth = 1.45;
+        ctx.lineWidth = 1.4;
         ctx.lineCap = 'round';
-        const zoomScale = 0.28 + Math.max(0, (mapRef.getZoom() - 5) * 0.05);
+
+        // Kalibrovaná rýchlosť v px/s na 1 m/s (~11 px/s pri zoome 8 -> vánok 2 m/s len pokojne pláva)
+        const zoomMult = 0.72 + Math.max(0, (mapRef.getZoom() - 6) * 0.14);
+        const pxPerMs = 11.0 * zoomMult * dtSec;
 
         for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
@@ -282,29 +286,62 @@ export const WindModule = (() => {
                 continue;
             }
             const { u, v, speed } = sample;
-            const nx = p.x + u * zoomScale;
-            const ny = p.y - v * zoomScale;
+            const nx = p.x + u * pxPerMs;
+            const ny = p.y - v * pxPerMs;
 
-            const alpha = Math.min(0.92, 0.35 + speed / 14);
-            ctx.strokeStyle = speed >= 12 ? `rgba(254, 240, 138, ${alpha})` : `rgba(224, 242, 254, ${alpha})`;
+            const alpha = Math.min(0.9, 0.25 + speed / 12);
+            if (speed >= 12) {
+                ctx.strokeStyle = `rgba(251, 113, 133, ${alpha})`; // silný vietor / víchrica
+            } else if (speed >= 7) {
+                ctx.strokeStyle = `rgba(253, 224, 71, ${alpha})`;  // čerstvý vietor
+            } else if (speed >= 3) {
+                ctx.strokeStyle = `rgba(224, 242, 254, ${alpha})`; // mierny vietor
+            } else {
+                ctx.strokeStyle = `rgba(125, 211, 252, ${alpha})`; // slabý vánok / bezvetrie
+            }
+
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(nx, ny);
             ctx.stroke();
 
-            p.x = nx; p.y = ny; p.age++;
+            p.x = nx;
+            p.y = ny;
+            p.age++;
+        }
+    }
+
+    function stepParticles(ts) {
+        if (!active || !animateParticles || !mapRef) {
+            rafId = null;
+            return;
+        }
+        if (!lastTickMs) lastTickMs = ts;
+        const elapsed = Math.min(0.1, (ts - lastTickMs) / 1000);
+        lastTickMs = ts;
+        accumSec += elapsed;
+
+        let steps = 0;
+        while (accumSec >= FIXED_STEP && steps < 2) {
+            advanceParticlesOnce(FIXED_STEP);
+            accumSec -= FIXED_STEP;
+            steps++;
         }
         rafId = requestAnimationFrame(stepParticles);
     }
 
     function startLoop() {
         if (rafId) cancelAnimationFrame(rafId);
+        lastTickMs = 0;
+        accumSec = 0;
         if (active && animateParticles) rafId = requestAnimationFrame(stepParticles);
     }
 
     function stopLoop() {
         if (rafId) cancelAnimationFrame(rafId);
         rafId = null;
+        lastTickMs = 0;
+        accumSec = 0;
     }
 
     function updateHudFromCurrent(c) {
