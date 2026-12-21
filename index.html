@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#080b10">
-    <title>AstroMeteo KE — SHMÚ ALADIN 4.5 km</title>
+    <meta name="theme-color" content="#252324">
+    <title>AstroMeteo KE — SHMÚ Stanice &amp; ALADIN</title>
     <link rel="manifest" href="./manifest.json">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -17,9 +17,12 @@
             theme: {
                 extend: {
                     colors: {
-                        obsidian: '#080b10',
-                        slatecard: '#111827',
-                        slateborder: '#1f2937'
+                        obsidian: '#1b1819',
+                        slatecard: '#252324',
+                        slateborder: '#474a4f',
+                        heartHa: '#98584b',
+                        heartCoral: '#c48367',
+                        heartCore: '#e7b18f'
                     }
                 }
             }
@@ -27,427 +30,426 @@
     </script>
     <link rel="stylesheet" href="./css/style.css">
 </head>
-<body class="bg-obsidian text-slate-200 min-h-screen">
-    <div class="w-full max-w-[1600px] mx-auto px-3 sm:px-5 py-3 sm:py-4 space-y-3 sm:space-y-4">
+<body class="text-stone-100 min-h-screen">
+    <div class="w-full max-w-[1620px] mx-auto px-3 sm:px-5 py-3 sm:py-5 space-y-3 sm:space-y-4">
 
-        <!-- Hlavička -->
-        <header class="bg-slatecard/90 border border-slateborder rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
+        <!-- Horná lišta (minimalistická, bez zbytočného balastu) -->
+        <header class="glass-panel rounded-3xl px-4 py-3 flex flex-col gap-2.5">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-300 font-mono font-bold text-sm">
+                    <div class="w-9 h-9 rounded-2xl accent-chip flex items-center justify-center font-mono font-bold text-xs tracking-wider">
                         KE
                     </div>
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
                             <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">AstroMeteo KE</h1>
-                            <span id="data-source-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300">SHMÚ ALADIN 4.5 km</span>
+                            <span id="data-source-badge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full accent-chip">SHMÚ ALADIN 4.5 km</span>
                         </div>
-                        <p id="current-location-label" class="text-xs font-mono text-slate-400">Košice • Načítavam...</p>
+                        <p id="current-location-label" class="text-[11px] font-mono text-stone-300/80">Košice • Načítavam...</p>
                     </div>
                 </div>
 
                 <div class="flex items-center gap-2 flex-wrap">
-                    <span id="val-updated" class="text-[11px] font-mono text-slate-400 hidden sm:inline">Aktualizované: --:--</span>
-                    <button id="btn-gps" type="button" class="px-3 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-sky-500/50 hover:text-white transition">
-                        GPS
-                    </button>
-                    <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-sky-500/50 hover:text-white transition">
-                        Obnoviť
-                    </button>
-                    <button id="btn-night" type="button" class="px-3 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-rose-300 hover:border-rose-500/50 transition flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>Nočný režim
+                    <span id="val-updated" class="text-[11px] font-mono text-stone-300/75 hidden xl:inline">Aktualizované: --:--</span>
+                    <button id="btn-gps" type="button" class="px-3 py-1.5 rounded-xl glass-pill text-xs font-medium text-stone-200 hover:border-heartCore/50 hover:text-white transition">GPS</button>
+                    <button id="btn-refresh" type="button" class="px-3 py-1.5 rounded-xl glass-pill text-xs font-medium text-stone-200 hover:border-heartCore/50 hover:text-white transition">Obnoviť</button>
+                    <button id="btn-night" type="button" class="px-3 py-1.5 rounded-xl glass-pill text-xs font-medium text-rose-200 hover:border-rose-400/50 transition flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-rose-400"></span>Nočný režim
                     </button>
                 </div>
             </div>
 
-            <!-- Presety lokalít východného Slovenska -->
+            <!-- Presety lokalít -->
             <div class="flex items-center gap-1.5 flex-wrap">
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-sky-500/20 border border-sky-400/50 text-xs font-semibold text-sky-200 transition" data-preset="kosice">Košice</button>
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-slate-500 transition" data-preset="idka">Idka</button>
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-slate-500 transition" data-preset="kojsovka">Kojšovská hoľa</button>
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-slate-500 transition" data-preset="presov">Prešov</button>
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-slate-500 transition" data-preset="svidnik">Svidník</button>
-                <button type="button" class="preset-btn px-2.5 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-slate-300 hover:border-slate-500 transition" data-preset="poprad">Poprad</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl accent-chip text-xs font-semibold transition" data-preset="kosice">Košice</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl glass-pill text-xs font-medium text-stone-300 hover:text-white transition" data-preset="idka">Idka</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl glass-pill text-xs font-medium text-stone-300 hover:text-white transition" data-preset="kojsovka">Kojšovská hoľa</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl glass-pill text-xs font-medium text-stone-300 hover:text-white transition" data-preset="presov">Prešov</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl glass-pill text-xs font-medium text-stone-300 hover:text-white transition" data-preset="svidnik">Svidník</button>
+                <button type="button" class="preset-btn px-3 py-1 rounded-xl glass-pill text-xs font-medium text-stone-300 hover:text-white transition" data-preset="poprad">Poprad</button>
             </div>
         </header>
 
         <!-- Notifikačný banner -->
         <div id="status-banner" class="hidden"></div>
 
-        <!-- Horný dashboard: Aktuálne podmienky (ALADIN) + Oblačnosť + Astro Index -->
-        <section class="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
-            <div class="lg:col-span-5 bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Aktuálne (SHMÚ ALADIN)</span>
-                        <div class="flex items-baseline gap-2.5 mt-1">
-                            <span id="val-temp" class="text-3xl sm:text-4xl font-bold font-mono text-white">--°C</span>
-                            <span id="val-apparent" class="text-xs font-mono text-slate-400">Pocit. --°C</span>
-                        </div>
-                    </div>
-                    <div class="text-right">
-                        <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Astro Index</span>
-                        <span id="val-astro-score" class="mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-slate-800 text-slate-300 border border-slate-700">--%</span>
-                        <span id="val-astro-label" class="block text-[11px] text-slate-400 mt-1">Načítavam...</span>
-                    </div>
-                </div>
+        <!-- HLAVNÉ ROZLOŽENIE: 2/3 vľavo + 1/3 astropanel vpravo -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
 
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
-                    <div class="bg-obsidian/70 border border-slateborder rounded-xl p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Rosný bod</span>
-                        <span id="val-dewpoint" class="text-sm font-bold font-mono text-cyan-300">--°C</span>
-                    </div>
-                    <div class="bg-obsidian/70 border border-slateborder rounded-xl p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Vlhkosť 2m</span>
-                        <span id="val-humidity" class="text-sm font-bold font-mono text-sky-200">--%</span>
-                    </div>
-                    <div class="bg-obsidian/70 border border-slateborder rounded-xl p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Vietor 10m</span>
-                        <span id="val-wind" class="text-sm font-bold font-mono text-emerald-300 block">-- m/s</span>
-                        <span id="val-wind-dir" class="text-[10px] font-mono text-slate-400 flex items-center gap-1 mt-0.5">--</span>
-                    </div>
-                    <div class="bg-obsidian/70 border border-slateborder rounded-xl p-2.5">
-                        <span class="text-[10px] text-slate-400 block">Tlak MSL</span>
-                        <span id="val-pressure" class="text-sm font-bold font-mono text-slate-200">-- hPa</span>
-                    </div>
-                </div>
+            <!-- ĽAVÝ STĹPEC (2/3 šírky) -->
+            <main class="lg:col-span-8 space-y-4 min-w-0">
 
-                <div id="dew-warning" class="mt-2.5 px-3 py-1.5 rounded-xl border border-slateborder bg-obsidian/60 flex items-center justify-between text-xs">
-                    <div class="flex items-center gap-2">
-                        <span id="dew-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-                        <span id="dew-status-text" class="font-semibold text-[11px] text-slate-300">KONTROLA ROSY</span>
-                    </div>
-                    <span class="font-mono text-[11px] text-slate-400">Rozdiel Δ <strong id="val-dew-spread" class="text-white">--</strong>°C</span>
-                </div>
-            </div>
-
-            <!-- Vrstvy oblačnosti -->
-            <div class="lg:col-span-4 bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Oblačnosť po vrstvách (ALADIN)</span>
-                    <span id="val-cloud-total-badge" class="text-xs font-mono font-bold px-2 py-0.5 rounded-lg bg-slate-800 text-slate-200">--%</span>
-                </div>
-
-                <div class="space-y-3 mt-3">
-                    <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-slate-300">Celková oblačnosť</span>
-                            <span id="val-cloud-total" class="font-mono text-white font-semibold">--%</span>
-                        </div>
-                        <div class="h-2 bg-obsidian rounded-full overflow-hidden">
-                            <div id="bar-cloud-total" class="h-full bg-slate-200 rounded-full transition-all" style="width:0%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-rose-300">Nízka (&lt; 2 km • hmla / inverzia)</span>
-                            <span id="val-cloud-low" class="font-mono text-rose-300">--%</span>
-                        </div>
-                        <div class="h-2 bg-obsidian rounded-full overflow-hidden">
-                            <div id="bar-cloud-low" class="h-full bg-rose-400 rounded-full transition-all" style="width:0%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-amber-300">Stredná (2 – 6 km)</span>
-                            <span id="val-cloud-mid" class="font-mono text-amber-300">--%</span>
-                        </div>
-                        <div class="h-2 bg-obsidian rounded-full overflow-hidden">
-                            <div id="bar-cloud-mid" class="h-full bg-amber-400 rounded-full transition-all" style="width:0%"></div>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="flex justify-between text-xs mb-1">
-                            <span class="text-sky-300">Vysoká (&gt; 6 km • cirrus)</span>
-                            <span id="val-cloud-high" class="font-mono text-sky-300">--%</span>
-                        </div>
-                        <div class="h-2 bg-obsidian rounded-full overflow-hidden">
-                            <div id="bar-cloud-high" class="h-full bg-sky-400 rounded-full transition-all" style="width:0%"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Astronomický súmrak a tma -->
-            <div class="lg:col-span-3 bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Astronomická noc</span>
-                    <span id="twilight-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
-                </div>
-
-                <div class="my-2.5 bg-obsidian/70 border border-slateborder rounded-xl p-2.5 flex items-center justify-between">
-                    <span class="text-xs text-slate-400">Trvanie astro tmy (≤ −18°)</span>
-                    <span id="val-dark-duration" class="text-sm font-bold font-mono text-indigo-300">--h --m</span>
-                </div>
-
-                <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs font-mono">
-                    <div class="flex justify-between"><span class="text-slate-400">Západ:</span><span id="val-sunset" class="text-slate-200">--:--</span></div>
-                    <div class="flex justify-between"><span class="text-slate-400">Východ:</span><span id="val-sunrise" class="text-slate-200">--:--</span></div>
-                    <div class="flex justify-between"><span class="text-slate-400">Obč. (−6°):</span><span id="val-civil-end" class="text-slate-300">--:--</span></div>
-                    <div class="flex justify-between"><span class="text-slate-400">Naut. ráno:</span><span id="val-naut-start" class="text-slate-300">--:--</span></div>
-                    <div class="flex justify-between"><span class="text-slate-400">Naut. (−12°):</span><span id="val-naut-end" class="text-sky-300">--:--</span></div>
-                    <div class="flex justify-between"><span class="text-slate-400">Koniec tmy:</span><span id="val-astro-end" class="text-indigo-300 font-bold">--:--</span></div>
-                    <div class="col-span-2 flex justify-between pt-1 border-t border-slateborder/70">
-                        <span class="text-indigo-300">Začiatok astro tmy (−18°):</span>
-                        <span id="val-astro-start" class="text-indigo-200 font-bold">--:--</span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Astro metriky -->
-        <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-            <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Seeing &amp; Jet Stream 250 hPa</span>
-                    <span id="seeing-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
-                </div>
-                <div class="flex items-baseline justify-between">
-                    <div>
-                        <span id="val-jetstream" class="text-xl font-bold font-mono text-white">-- m/s</span>
-                        <span id="val-jetstream-kmh" class="text-xs font-mono text-slate-400 ml-1">(-- km/h)</span>
-                    </div>
-                    <span id="val-seeing-arcsec" class="text-lg font-bold font-mono text-sky-300">~--″</span>
-                </div>
-                <div class="h-1.5 bg-obsidian rounded-full overflow-hidden">
-                    <div id="bar-jetstream" class="h-full bg-sky-400 rounded-full transition-all" style="width:0%"></div>
-                </div>
-                <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                    <span>Nárazy 10m: <strong id="val-gusts" class="text-slate-200">-- m/s</strong></span>
-                    <span>Strih 250/850: <strong id="val-wind-shear" class="text-slate-200">-- m/s</strong></span>
-                </div>
-            </div>
-
-            <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Priehľadnosť (DSO)</span>
-                    <span id="transp-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
-                </div>
-                <div class="grid grid-cols-2 gap-2 font-mono">
-                    <div>
-                        <span class="text-[10px] text-slate-400 block">RH 925 / 500 hPa</span>
-                        <span id="val-visibility" class="text-sm font-bold text-white">--</span>
-                    </div>
-                    <div>
-                        <span class="text-[10px] text-slate-400 block">Cirrus (vysoká)</span>
-                        <span id="val-cirrus" class="text-sm font-bold text-sky-300">--%</span>
-                    </div>
-                </div>
-                <div class="h-1.5 bg-obsidian rounded-full overflow-hidden">
-                    <div id="bar-transp" class="h-full bg-emerald-400 rounded-full transition-all" style="width:0%"></div>
-                </div>
-                <p id="transp-detail" class="text-[11px] text-slate-400">Načítavam profil vlhkosti ALADIN...</p>
-            </div>
-
-            <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Fáza Mesiaca</span>
-                    <span id="val-moon-impact" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
-                </div>
-                <div class="flex items-center gap-3">
-                    <div id="moon-svg-wrap"></div>
-                    <div class="min-w-0">
-                        <div class="flex items-baseline gap-2">
-                            <span id="val-moon-illum" class="text-xl font-bold font-mono text-amber-200">--%</span>
-                            <span id="val-moon-phase" class="text-xs font-medium text-white truncate">--</span>
-                        </div>
-                        <div class="text-[11px] font-mono text-slate-400 mt-0.5 flex flex-wrap gap-x-2">
-                            <span id="val-moon-age">Vek: --</span>
-                            <span id="val-moon-alt">--</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-slatecard border border-slateborder rounded-2xl p-4 flex flex-col justify-between gap-2.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Geomag. aktivita (Kp)</span>
-                    <span id="kp-badge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">--</span>
-                </div>
-                <div class="flex items-baseline justify-between">
-                    <span class="text-xs text-slate-400">NOAA Planetary K-index</span>
-                    <span id="val-kp" class="text-2xl font-bold font-mono text-white">--</span>
-                </div>
-                <div class="h-1.5 bg-obsidian rounded-full overflow-hidden">
-                    <div id="bar-kp" class="h-full bg-sky-400 rounded-full transition-all" style="width:0%"></div>
-                </div>
-                <p id="kp-note" class="text-[11px] text-slate-400">Načítavam NOAA SWPC dáta...</p>
-            </div>
-        </section>
-
-        <!-- Interaktívna mapa (ALADIN WebGL Oblačnosť / Radar / IR Satelit / ALADIN Vietor) + SHMÚ PNG -->
-        <section class="bg-slatecard border border-slateborder rounded-2xl p-3 sm:p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-1.5 text-xs">
-                    <button id="tab-radar" type="button" class="px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">Interaktívna mapa</button>
-                    <button id="tab-shmu-obl" type="button" class="px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">SHMÚ PNG (záloha)</button>
-                </div>
-
-                <div id="radar-subcontrols" class="flex items-center gap-1.5 text-xs flex-wrap">
-                    <button id="layer-clouds" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">ALADIN Oblačnosť</button>
-                    <button id="layer-radar" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">Zrážky</button>
-                    <button id="layer-sat" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">IR Satelit</button>
-                    <button id="layer-wind" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">ALADIN Vietor</button>
-                </div>
-
-                <span id="radar-timestamp" class="text-xs font-mono text-slate-400">Načítavam mapu...</span>
-            </div>
-
-            <!-- Pohľad 1: Leaflet mapa + WebGL Oblačnosť + Wind Canvas -->
-            <div id="view-radar" class="space-y-2.5">
-                <div class="relative w-full h-[380px] sm:h-[460px] rounded-xl overflow-hidden border border-slateborder">
-                    <div id="radar-map" class="w-full h-full"></div>
-                    <canvas id="wind-heat-canvas" class="hidden absolute inset-0 pointer-events-none z-[450]"></canvas>
-                    <canvas id="wind-particle-canvas" class="hidden absolute inset-0 pointer-events-none z-[460]"></canvas>
-
-                    <!-- HUD pre WebGL vrstvu ALADIN oblačnosti -->
-                    <div id="cloud-hud-overlay" class="hidden absolute top-3 right-3 z-[800] bg-slatecard/90 backdrop-blur border border-slateborder rounded-xl p-2.5 w-48 shadow-lg">
-                        <div class="flex items-center justify-between gap-1">
-                            <span id="cloud-hud-layer" class="text-[10px] uppercase tracking-wider text-sky-300 font-semibold truncate">Celková oblačnosť</span>
-                        </div>
-                        <div id="cloud-hud-time" class="text-[10px] font-mono text-slate-400 mt-0.5">--</div>
-                        <div id="cloud-hud-vals" class="text-[11px] font-mono space-y-0.5 mt-1.5 pt-1.5 border-t border-slateborder/80">
-                            <span class="text-slate-400">Načítavam...</span>
-                        </div>
-                    </div>
-
-                    <!-- HUD pre veternú vrstvu -->
-                    <div id="wind-hud-overlay" class="hidden absolute top-3 right-3 z-[800] bg-slatecard/90 backdrop-blur border border-slateborder rounded-xl p-2.5 w-52 shadow-lg">
-                        <div class="flex items-center justify-between">
-                            <span class="text-[10px] uppercase tracking-wider text-slate-400">ALADIN 10m</span>
-                            <span id="wind-hud-arrow" class="inline-block text-sky-300 text-xs transition-transform">▲</span>
-                        </div>
-                        <div class="flex items-baseline gap-1.5 mt-0.5 font-mono">
-                            <span id="wind-hud-speed" class="text-base font-bold text-white">-- m/s</span>
-                            <span id="wind-hud-kmh" class="text-[11px] text-slate-400">(-- km/h)</span>
-                        </div>
-                        <div class="flex justify-between text-[10px] font-mono text-slate-300 mt-1">
-                            <span id="wind-hud-dir">--</span>
-                            <span id="wind-hud-gust">Nárazy --</span>
-                        </div>
-                        <p id="wind-hud-mount" class="text-[10px] text-slate-400 mt-1 pt-1 border-t border-slateborder/80">Kliknite na mapu pre detail</p>
-                    </div>
-                </div>
-
-                <!-- Ovládanie WebGL ALADIN Oblačnosti -->
-                <div id="clouds-controls-bar" class="space-y-2.5 bg-obsidian/60 border border-slateborder rounded-xl p-2.5 sm:p-3">
-                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
-                        <button id="btn-clouds-play" type="button" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition shrink-0">▶ Prehrať</button>
-                        <input id="clouds-scrubber" type="range" min="0" max="72" step="0.25" value="0" class="w-full accent-sky-400">
-                        <span id="clouds-time-pill" class="text-xs font-mono text-slate-300 shrink-0 whitespace-nowrap">--</span>
-                    </div>
-
-                    <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-slateborder/70">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-sky-500/20 border border-sky-400/50 text-sky-200 transition" data-cloud-mode="total">Celková</button>
-                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="low">Nízka (inverzia)</button>
-                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="mid">Stredná</button>
-                            <button type="button" class="cloud-mode-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-obsidian/70 border border-slateborder text-slate-400 hover:text-white transition" data-cloud-mode="high">Vysoká (cirrus)</button>
-                        </div>
-
-                        <div class="flex items-center gap-3 flex-wrap">
-                            <div class="flex items-center gap-1.5 text-[10px] font-mono text-slate-400">
-                                <span>0%</span>
-                                <span id="clouds-legend-bar" class="w-24 h-2 rounded-full inline-block border border-slateborder"></span>
-                                <span>100%</span>
+                <!-- 1. HERO KARTA: Aktuálne počasie nad tvojím snímkom IC 1805 -->
+                <section class="hero-nebula rounded-3xl p-5 sm:p-7 flex flex-col justify-between min-h-[320px] sm:min-h-[360px]">
+                    <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                            <span class="text-[11px] uppercase tracking-[0.18em] text-heartCore font-semibold block">Aktuálne (SHMÚ ALADIN)</span>
+                            <div class="flex flex-wrap items-baseline gap-3 mt-1.5">
+                                <span id="val-temp" class="text-6xl sm:text-7xl font-extrabold font-mono tracking-tight text-white drop-shadow-lg">--°C</span>
+                                <span id="val-apparent" class="text-sm font-mono text-stone-200/90">Pocit. --°C</span>
                             </div>
-                            <label class="flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
-                                <span>Krytie:</span>
-                                <input id="clouds-opacity" type="range" min="25" max="100" value="82" class="w-16 accent-sky-400">
-                                <span id="clouds-opacity-val" class="text-slate-300 w-7">82%</span>
-                            </label>
+                        </div>
+
+                        <div class="glass-pill rounded-2xl px-4 py-2.5 text-right">
+                            <span class="text-[10px] uppercase tracking-wider text-stone-300 block">Astro Index</span>
+                            <span id="val-astro-score" class="mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-lg font-bold font-mono bg-white/10 text-heartCore border border-heartCore/40">--%</span>
+                            <span id="val-astro-label" class="block text-[11px] text-stone-200 mt-1">Načítavam...</span>
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-between">
-                        <span id="clouds-status" class="text-[11px] font-mono text-slate-400">Inicializujem WebGL vrstvu SHMÚ ALADIN...</span>
+                    <!-- Riadok kľúčových hodnôt -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-6">
+                        <div class="glass-pill rounded-2xl p-3">
+                            <span class="text-[10px] uppercase tracking-wider text-stone-300/80 block">Rosný bod</span>
+                            <span id="val-dewpoint" class="text-base font-bold font-mono text-heartCore">--°C</span>
+                        </div>
+                        <div class="glass-pill rounded-2xl p-3">
+                            <span class="text-[10px] uppercase tracking-wider text-stone-300/80 block">Vlhkosť 2m</span>
+                            <span id="val-humidity" class="text-base font-bold font-mono text-white">--%</span>
+                        </div>
+                        <div class="glass-pill rounded-2xl p-3">
+                            <span class="text-[10px] uppercase tracking-wider text-stone-300/80 block">Vietor 10m</span>
+                            <span id="val-wind" class="text-base font-bold font-mono text-white block">-- m/s</span>
+                            <span id="val-wind-dir" class="text-[10px] font-mono text-stone-300 flex items-center gap-1 mt-0.5">--</span>
+                        </div>
+                        <div class="glass-pill rounded-2xl p-3">
+                            <span class="text-[10px] uppercase tracking-wider text-stone-300/80 block">Tlak MSL</span>
+                            <span id="val-pressure" class="text-base font-bold font-mono text-white">-- hPa</span>
+                        </div>
                     </div>
-                </div>
 
-                <!-- Ovládanie RainViewer -->
-                <div id="radar-controls-bar" class="hidden flex items-center gap-3">
-                    <button id="btn-play" type="button" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition shrink-0">▶ Prehrať</button>
-                    <input id="radar-scrubber" type="range" min="0" max="0" value="0" class="w-full accent-sky-400">
-                </div>
-
-                <!-- Ovládanie vetra -->
-                <div id="wind-controls-bar" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span id="wind-grid-status" class="font-mono text-slate-400">SHMÚ ALADIN veterné pole (východné SR)</span>
-                    <button id="btn-wind-anim" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition">Častice: Zap</button>
-                </div>
-            </div>
-
-            <!-- Pohľad 2: SHMÚ PNG Oblačnosť (záloha) -->
-            <div id="view-shmu-obl" class="hidden space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span id="shmu-timestamp" class="text-xs font-mono text-sky-300">SHMÚ ALADIN Oblačnosť</span>
-                    <div class="flex items-center gap-2">
-                        <button id="btn-shmu-play" type="button" class="px-3 py-1 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-medium hover:bg-sky-500/30 transition">▶ Prehrať</button>
-                        <input id="shmu-scrubber" type="range" min="0" max="23" value="0" class="w-40 sm:w-64 accent-sky-400">
+                    <!-- Kontrola rosy + live meta zo stanice (doplní weather.js) -->
+                    <div id="dew-warning" class="mt-3 px-3.5 py-2 rounded-2xl glass-pill flex items-center justify-between text-xs">
+                        <div class="flex items-center gap-2">
+                            <span id="dew-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400"></span>
+                            <span id="dew-status-text" class="font-semibold text-[11px] text-stone-200">KONTROLA ROSY</span>
+                        </div>
+                        <span class="font-mono text-[11px] text-stone-300">Rozdiel Δ <strong id="val-dew-spread" class="text-white">--</strong>°C</span>
                     </div>
-                </div>
-                <div class="relative bg-obsidian rounded-xl border border-slateborder min-h-[280px] flex items-center justify-center overflow-hidden p-2">
-                    <img id="shmu-cloud-img" alt="SHMÚ ALADIN Oblačnosť" class="max-h-[460px] w-auto object-contain rounded-lg">
-                    <div id="shmu-img-error" class="hidden text-center text-xs text-slate-400 p-4">
-                        Snímku pre túto hodinu sa nepodarilo načítať priamo zo SHMÚ. Skúste posunúť časovú os alebo upraviť základnú URL priečinka nižšie.
+
+                    <!-- Jemný pásik astronomického súmraku a tmy -->
+                    <div class="mt-3 pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono text-stone-200/90">
+                        <div class="flex items-center gap-2">
+                            <span id="twilight-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-heartCore">--</span>
+                            <span>Astro tma: <strong id="val-dark-duration" class="text-white">--h --m</strong></span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-stone-300">
+                            <span>Západ <strong id="val-sunset" class="text-white">--:--</strong></span>
+                            <span>Obč. <strong id="val-civil-end" class="text-stone-100">--:--</strong></span>
+                            <span>Naut. <strong id="val-naut-end" class="text-stone-100">--:--</strong></span>
+                            <span>Tma <strong id="val-astro-start" class="text-heartCore">--:--</strong>–<strong id="val-astro-end" class="text-heartCore">--:--</strong></span>
+                            <span>Naut. r. <strong id="val-naut-start" class="text-stone-100">--:--</strong></span>
+                            <span>Východ <strong id="val-sunrise" class="text-white">--:--</strong></span>
+                        </div>
                     </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                    <label for="shmu-url-input" class="text-slate-400">SHMÚ PNG základná URL:</label>
-                    <input id="shmu-url-input" type="url" class="flex-1 min-w-[220px] px-2.5 py-1 rounded-lg bg-obsidian border border-slateborder text-slate-200 font-mono text-[11px]">
-                    <button id="btn-shmu-save-url" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:border-sky-500/50 transition">Uložiť URL</button>
-                </div>
-            </div>
-        </section>
+                </section>
 
-        <!-- 24h Astro profil oblačnosti (ALADIN) -->
-        <section class="bg-slatecard border border-slateborder rounded-2xl p-3 sm:p-4 space-y-2.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="text-xs uppercase tracking-wider font-semibold text-slate-300">24-hodinový profil oblačnosti &amp; Astro Index (SHMÚ ALADIN)</h2>
-                <div class="flex items-center gap-3 text-[10px] font-mono text-slate-400 flex-wrap">
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-slate-200 inline-block"></span>Celková</span>
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-400/50 inline-block rounded-sm"></span>Nízka</span>
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-amber-400 inline-block"></span>Stredná</span>
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span>Vysoká</span>
-                    <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-500/35 inline-block rounded-sm"></span>Astro tma</span>
-                </div>
-            </div>
-            <div class="chart-scroll overflow-x-auto">
-                <canvas id="cloud-chart" class="w-full block"></canvas>
-            </div>
-        </section>
+                <!-- 2. INTERAKTÍVNA MAPA -->
+                <section class="glass-panel rounded-3xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <button id="tab-radar" type="button" class="px-3 py-1 rounded-xl font-medium accent-chip transition">Interaktívna mapa</button>
+                            <button id="tab-shmu-obl" type="button" class="px-3 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition">SHMÚ PNG (záloha)</button>
+                        </div>
 
-        <!-- 3-dňová predpoveď a 72h Meteogram (SHMÚ ALADIN) -->
-        <section class="bg-slatecard border border-slateborder rounded-2xl p-3 sm:p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-xs uppercase tracking-wider font-semibold text-slate-300">3-dňová predpoveď &amp; Meteogram (SHMÚ ALADIN 72h)</h2>
-                    <p id="meteogram-readout" class="text-xs font-mono text-slate-400 mt-0.5">Načítavam predikciu SHMÚ ALADIN...</p>
-                </div>
-                <div class="flex items-center gap-1.5 text-xs">
-                    <button id="btn-range-48h" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition">48 hodín</button>
-                    <button id="btn-range-72h" type="button" class="px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition">72 hodín (ALADIN)</button>
-                </div>
-            </div>
+                        <div id="radar-subcontrols" class="flex items-center gap-1.5 text-xs flex-wrap">
+                            <button id="layer-clouds" type="button" class="px-2.5 py-1 rounded-xl font-medium accent-chip transition">ALADIN Oblačnosť</button>
+                            <button id="layer-radar" type="button" class="px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition">Zrážky</button>
+                            <button id="layer-sat" type="button" class="px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition">IR Satelit</button>
+                            <button id="layer-wind" type="button" class="px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition">ALADIN Vietor</button>
+                        </div>
 
-            <div class="chart-scroll overflow-x-auto">
-                <canvas id="meteogram-canvas" class="w-full block cursor-crosshair"></canvas>
-            </div>
+                        <span id="radar-timestamp" class="text-xs font-mono text-stone-300/80">Načítavam mapu...</span>
+                    </div>
 
-            <div class="flex items-center gap-3 text-[10px] font-mono text-slate-400 flex-wrap">
-                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-orange-400 inline-block"></span>Teplota (°C)</span>
-                <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-cyan-400 inline-block border-b border-dashed"></span>Rosný bod (°C)</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-500/35 inline-block rounded-sm"></span>Riziko rosy (Δ ≤ 2°C)</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-blue-500/70 inline-block rounded-sm"></span>Zrážky (mm/h)</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-500/35 inline-block rounded-sm"></span>Astro tma</span>
-            </div>
+                    <!-- Pohľad 1: Leaflet mapa + WebGL Oblačnosť + Wind Canvas -->
+                    <div id="view-radar" class="space-y-2.5">
+                        <div class="relative w-full h-[380px] sm:h-[450px] rounded-2xl overflow-hidden border border-white/10">
+                            <div id="radar-map" class="w-full h-full"></div>
+                            <canvas id="wind-heat-canvas" class="hidden absolute inset-0 pointer-events-none z-[450]"></canvas>
+                            <canvas id="wind-particle-canvas" class="hidden absolute inset-0 pointer-events-none z-[460]"></canvas>
 
-            <div id="daily-forecast-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"></div>
-        </section>
+                            <div id="cloud-hud-overlay" class="hidden absolute top-3 right-3 z-[800] glass-panel rounded-2xl p-2.5 w-48">
+                                <span id="cloud-hud-layer" class="text-[10px] uppercase tracking-wider text-heartCore font-semibold block truncate">Celková oblačnosť</span>
+                                <div id="cloud-hud-time" class="text-[10px] font-mono text-stone-300 mt-0.5">--</div>
+                                <div id="cloud-hud-vals" class="text-[11px] font-mono space-y-0.5 mt-1.5 pt-1.5 border-t border-white/10">
+                                    <span class="text-stone-400">Načítavam...</span>
+                                </div>
+                            </div>
+
+                            <div id="wind-hud-overlay" class="hidden absolute top-3 right-3 z-[800] glass-panel rounded-2xl p-2.5 w-52">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[10px] uppercase tracking-wider text-stone-300">ALADIN 10m</span>
+                                    <span id="wind-hud-arrow" class="inline-block text-heartCore text-xs transition-transform">▲</span>
+                                </div>
+                                <div class="flex items-baseline gap-1.5 mt-0.5 font-mono">
+                                    <span id="wind-hud-speed" class="text-base font-bold text-white">-- m/s</span>
+                                    <span id="wind-hud-kmh" class="text-[11px] text-stone-300">(-- km/h)</span>
+                                </div>
+                                <div class="flex justify-between text-[10px] font-mono text-stone-200 mt-1">
+                                    <span id="wind-hud-dir">--</span>
+                                    <span id="wind-hud-gust">Nárazy --</span>
+                                </div>
+                                <p id="wind-hud-mount" class="text-[10px] text-stone-300 mt-1 pt-1 border-t border-white/10">Kliknite na mapu pre detail</p>
+                            </div>
+                        </div>
+
+                        <!-- Ovládanie WebGL ALADIN Oblačnosti -->
+                        <div id="clouds-controls-bar" class="space-y-2.5 glass-pill rounded-2xl p-3">
+                            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
+                                <button id="btn-clouds-play" type="button" class="px-3 py-1 rounded-xl accent-chip text-xs font-medium transition shrink-0">▶ Prehrať</button>
+                                <input id="clouds-scrubber" type="range" min="0" max="72" step="0.25" value="0" class="w-full accent-[#c48367]">
+                                <span id="clouds-time-pill" class="text-xs font-mono text-stone-200 shrink-0 whitespace-nowrap">--</span>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-white/10">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <button type="button" class="cloud-mode-btn px-2.5 py-1 rounded-xl text-[11px] font-medium accent-chip transition" data-cloud-mode="total">Celková</button>
+                                    <button type="button" class="cloud-mode-btn px-2.5 py-1 rounded-xl text-[11px] font-medium glass-pill text-stone-300 hover:text-white transition" data-cloud-mode="low">Nízka (inverzia)</button>
+                                    <button type="button" class="cloud-mode-btn px-2.5 py-1 rounded-xl text-[11px] font-medium glass-pill text-stone-300 hover:text-white transition" data-cloud-mode="mid">Stredná</button>
+                                    <button type="button" class="cloud-mode-btn px-2.5 py-1 rounded-xl text-[11px] font-medium glass-pill text-stone-300 hover:text-white transition" data-cloud-mode="high">Vysoká (cirrus)</button>
+                                </div>
+
+                                <div class="flex items-center gap-3 flex-wrap">
+                                    <div class="flex items-center gap-1.5 text-[10px] font-mono text-stone-300">
+                                        <span>0%</span>
+                                        <span id="clouds-legend-bar" class="w-24 h-2 rounded-full inline-block border border-white/15"></span>
+                                        <span>100%</span>
+                                    </div>
+                                    <label class="flex items-center gap-1.5 text-[11px] font-mono text-stone-300">
+                                        <span>Krytie:</span>
+                                        <input id="clouds-opacity" type="range" min="25" max="100" value="82" class="w-16 accent-[#c48367]">
+                                        <span id="clouds-opacity-val" class="text-white w-7">82%</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <span id="clouds-status" class="text-[11px] font-mono text-stone-400 block">Inicializujem WebGL vrstvu SHMÚ ALADIN...</span>
+                        </div>
+
+                        <!-- Ovládanie RainViewer / Satelit -->
+                        <div id="radar-controls-bar" class="hidden flex items-center gap-3">
+                            <button id="btn-play" type="button" class="px-3 py-1 rounded-xl accent-chip text-xs font-medium transition shrink-0">▶ Prehrať</button>
+                            <input id="radar-scrubber" type="range" min="0" max="0" value="0" class="w-full accent-[#c48367]">
+                        </div>
+
+                        <!-- Ovládanie vetra -->
+                        <div id="wind-controls-bar" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span id="wind-grid-status" class="font-mono text-stone-300">SHMÚ ALADIN veterné pole (východné SR)</span>
+                            <button id="btn-wind-anim" type="button" class="px-2.5 py-1 rounded-xl accent-chip text-xs font-medium transition">Častice: Zap</button>
+                        </div>
+                    </div>
+
+                    <!-- Pohľad 2: SHMÚ PNG Oblačnosť (záloha) -->
+                    <div id="view-shmu-obl" class="hidden space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span id="shmu-timestamp" class="text-xs font-mono text-heartCore">SHMÚ ALADIN Oblačnosť</span>
+                            <div class="flex items-center gap-2">
+                                <button id="btn-shmu-play" type="button" class="px-3 py-1 rounded-xl accent-chip text-xs font-medium transition">▶ Prehrať</button>
+                                <input id="shmu-scrubber" type="range" min="0" max="23" value="0" class="w-40 sm:w-64 accent-[#c48367]">
+                            </div>
+                        </div>
+                        <div class="relative bg-black/40 rounded-2xl border border-white/10 min-h-[280px] flex items-center justify-center overflow-hidden p-2">
+                            <img id="shmu-cloud-img" alt="SHMÚ ALADIN Oblačnosť" class="max-h-[460px] w-auto object-contain rounded-xl">
+                            <div id="shmu-img-error" class="hidden text-center text-xs text-stone-400 p-4">
+                                Snímku pre túto hodinu sa nepodarilo načítať priamo zo SHMÚ. Skúste posunúť časovú os alebo upraviť základnú URL priečinka nižšie.
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <label for="shmu-url-input" class="text-stone-300">SHMÚ PNG základná URL:</label>
+                            <input id="shmu-url-input" type="url" class="flex-1 min-w-[220px] px-2.5 py-1 rounded-xl bg-black/40 border border-white/15 text-stone-100 font-mono text-[11px]">
+                            <button id="btn-shmu-save-url" type="button" class="px-3 py-1 rounded-xl glass-pill text-stone-200 hover:text-white transition">Uložiť URL</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. 24-HODINOVÝ PROFIL OBLAČNOSTI -->
+                <section class="glass-panel rounded-3xl p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-xs uppercase tracking-wider font-semibold text-stone-200">24-hodinový profil oblačnosti &amp; Astro Index</h2>
+                        <div class="flex items-center gap-3 text-[10px] font-mono text-stone-300 flex-wrap">
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-stone-100 inline-block"></span>Celková</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-400/60 inline-block rounded-sm"></span>Nízka</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-amber-300 inline-block"></span>Stredná</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-sky-300 inline-block"></span>Vysoká</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-400/40 inline-block rounded-sm"></span>Astro tma</span>
+                        </div>
+                    </div>
+                    <div class="chart-scroll overflow-x-auto">
+                        <canvas id="cloud-chart" class="w-full block"></canvas>
+                    </div>
+                </section>
+
+                <!-- 4. 3-DŇOVÁ PREDPOVEĎ (ikony hore, pod nimi graf) -->
+                <section class="glass-panel rounded-3xl p-4 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-xs uppercase tracking-wider font-semibold text-stone-200">3-dňová predpoveď &amp; Meteogram (ALADIN 72h)</h2>
+                            <p id="meteogram-readout" class="text-xs font-mono text-stone-300/80 mt-0.5">Načítavam predikciu SHMÚ ALADIN...</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 text-xs">
+                            <button id="btn-range-48h" type="button" class="px-2.5 py-1 rounded-xl font-medium accent-chip transition">48 hodín</button>
+                            <button id="btn-range-72h" type="button" class="px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition">72 hodín (ALADIN)</button>
+                        </div>
+                    </div>
+
+                    <!-- Ikony dní NAD grafom -->
+                    <div id="daily-forecast-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"></div>
+
+                    <!-- Graf POD ikonami -->
+                    <div class="chart-scroll overflow-x-auto pt-1 border-t border-white/10">
+                        <canvas id="meteogram-canvas" class="w-full block cursor-crosshair"></canvas>
+                    </div>
+
+                    <div class="flex items-center gap-3 text-[10px] font-mono text-stone-300 flex-wrap">
+                        <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-orange-300 inline-block"></span>Teplota (°C)</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-cyan-300 inline-block border-b border-dashed"></span>Rosný bod (°C)</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-400/40 inline-block rounded-sm"></span>Riziko rosy (Δ ≤ 2°C)</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-blue-400/75 inline-block rounded-sm"></span>Zrážky (mm/h)</span>
+                        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-400/40 inline-block rounded-sm"></span>Astro tma</span>
+                    </div>
+                </section>
+            </main>
+
+            <!-- PRAVÝ ASTROPANEL (1/3 šírky, sticky) -->
+            <aside class="lg:col-span-4 space-y-4 lg:sticky lg:top-4">
+
+                <!-- 1. Fáza Mesiaca -->
+                <section class="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] uppercase tracking-wider text-heartCore font-semibold">Fáza Mesiaca</span>
+                        <span id="val-moon-impact" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-pill text-stone-200">--</span>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div id="moon-svg-wrap" class="shrink-0"></div>
+                        <div class="min-w-0">
+                            <div class="flex items-baseline gap-2">
+                                <span id="val-moon-illum" class="text-3xl font-extrabold font-mono text-heartCore">--%</span>
+                            </div>
+                            <span id="val-moon-phase" class="text-sm font-semibold text-white block truncate">--</span>
+                            <div class="text-[11px] font-mono text-stone-300 mt-1 space-y-0.5">
+                                <span id="val-moon-age" class="block">Vek: --</span>
+                                <span id="val-moon-alt" class="block">--</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Oblačnosť v % (pripravený slot pre 3-pruhový kruhový graf v kroku 3) -->
+                <section class="glass-panel rounded-3xl p-4 sm:p-5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] uppercase tracking-wider text-heartCore font-semibold">Oblačnosť (ALADIN)</span>
+                        <span id="val-cloud-total-badge" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full glass-pill text-white">--%</span>
+                    </div>
+
+                    <!-- Slot pre kruhový 3-pruhový SVG graf (doplníme v kroku 3) -->
+                    <div id="cloud-rings-wrap" class="flex items-center justify-center py-1"></div>
+
+                    <div class="space-y-2.5">
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-stone-200">Celková</span>
+                                <span id="val-cloud-total" class="font-mono text-white font-semibold">--%</span>
+                            </div>
+                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                                <div id="bar-cloud-total" class="h-full bg-[#e7b18f] rounded-full transition-all" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-rose-200">Nízka (&lt; 2 km • inverzia)</span>
+                                <span id="val-cloud-low" class="font-mono text-rose-200">--%</span>
+                            </div>
+                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                                <div id="bar-cloud-low" class="h-full bg-[#98584b] rounded-full transition-all" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-amber-200">Stredná (2 – 6 km)</span>
+                                <span id="val-cloud-mid" class="font-mono text-amber-200">--%</span>
+                            </div>
+                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                                <div id="bar-cloud-mid" class="h-full bg-[#c48367] rounded-full transition-all" style="width:0%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-sky-200">Vysoká (&gt; 6 km • cirrus)</span>
+                                <span id="val-cloud-high" class="font-mono text-sky-200">--%</span>
+                            </div>
+                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                                <div id="bar-cloud-high" class="h-full bg-sky-300 rounded-full transition-all" style="width:0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. Seeing & Jet Stream -->
+                <section class="glass-panel rounded-3xl p-4 sm:p-5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] uppercase tracking-wider text-heartCore font-semibold">Seeing &amp; Jet Stream</span>
+                        <span id="seeing-badge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-pill text-stone-200">--</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <div>
+                            <span id="val-jetstream" class="text-2xl font-bold font-mono text-white">-- m/s</span>
+                            <span id="val-jetstream-kmh" class="text-xs font-mono text-stone-300 ml-1">(-- km/h)</span>
+                        </div>
+                        <span id="val-seeing-arcsec" class="text-xl font-bold font-mono text-heartCore">~--″</span>
+                    </div>
+                    <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                        <div id="bar-jetstream" class="h-full bg-[#c48367] rounded-full transition-all" style="width:0%"></div>
+                    </div>
+                    <div class="flex items-center justify-between text-[11px] font-mono text-stone-300">
+                        <span>Nárazy 10m: <strong id="val-gusts" class="text-white">-- m/s</strong></span>
+                        <span>Strih: <strong id="val-wind-shear" class="text-white">-- m/s</strong></span>
+                    </div>
+                </section>
+
+                <!-- 4. Priehľadnosť (DSO) -->
+                <section class="glass-panel rounded-3xl p-4 sm:p-5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] uppercase tracking-wider text-heartCore font-semibold">Priehľadnosť (DSO)</span>
+                        <span id="transp-badge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-pill text-stone-200">--</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 font-mono">
+                        <div class="glass-pill rounded-xl p-2">
+                            <span class="text-[10px] text-stone-300 block">RH 925 / 500</span>
+                            <span id="val-visibility" class="text-sm font-bold text-white">--</span>
+                        </div>
+                        <div class="glass-pill rounded-xl p-2">
+                            <span class="text-[10px] text-stone-300 block">Cirrus (vysoká)</span>
+                            <span id="val-cirrus" class="text-sm font-bold text-heartCore">--%</span>
+                        </div>
+                    </div>
+                    <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                        <div id="bar-transp" class="h-full bg-[#e7b18f] rounded-full transition-all" style="width:0%"></div>
+                    </div>
+                    <p id="transp-detail" class="text-[11px] text-stone-300">Načítavam profil vlhkosti ALADIN...</p>
+                </section>
+
+                <!-- 5. Geomagnetická aktivita (Kp) -->
+                <section class="glass-panel rounded-3xl p-4 sm:p-5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] uppercase tracking-wider text-heartCore font-semibold">Geomag. aktivita (Kp)</span>
+                        <span id="kp-badge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full glass-pill text-stone-200">--</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-xs text-stone-300">NOAA Planetary K-index</span>
+                        <span id="val-kp" class="text-3xl font-bold font-mono text-white">--</span>
+                    </div>
+                    <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
+                        <div id="bar-kp" class="h-full bg-[#98584b] rounded-full transition-all" style="width:0%"></div>
+                    </div>
+                    <p id="kp-note" class="text-[11px] text-stone-300">Načítavam NOAA SWPC dáta...</p>
+                </section>
+            </aside>
+        </div>
 
         <!-- Pätička -->
-        <footer class="text-center text-[11px] font-mono text-slate-500 py-2 space-y-0.5">
-            <p>Zdroj meteorologických dát: <a href="https://opendata.shmu.sk" target="_blank" rel="noopener" class="text-sky-400/80 hover:text-sky-300">SHMÚ ALADIN 4.5 km (CC BY 4.0)</a> • Doplnok 2m RH pre rosný bod: Open-Meteo • Radar: RainViewer • Kp-index: NOAA SWPC</p>
+        <footer class="text-center text-[11px] font-mono text-stone-400/80 py-2">
+            <p>Zdroj dát: <a href="https://opendata.shmu.sk" target="_blank" rel="noopener" class="text-heartCore/90 hover:text-white">SHMÚ AWS 1-min &amp; ALADIN 4.5 km (CC BY 4.0)</a> • Satelit: EUMETSAT MTG • Radar: RainViewer • Kp-index: NOAA SWPC</p>
         </footer>
     </div>
 
