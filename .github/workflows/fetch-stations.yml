@@ -1,3 +1,36 @@
+name: Stiahnut SHMU stanice (AWS)
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Každých 15 minút = 4 behy/hod (bezpečne pod limitom GitHub Pages 10 buildov/hod)
+    - cron: '*/15 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-stations
+  cancel-in-progress: false
+
+jobs:
+  fetch-stations:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repozitára
+        uses: actions/checkout@v4
+
+      - name: Nastavenie Pythonu
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Inštalácia Python balíkov
+        run: pip install requests
+
+      - name: Stiahnutie živých dát zo staníc SHMÚ
+        run: python scripts/fetch_stations.py
+
       - name: Uloženie data/stations.json do repozitára
         run: |
           git config user.name "github-actions[bot]"
