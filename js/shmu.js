@@ -1,127 +1,157 @@
-import { formatTimeHM } from './ui.js';
+import { formatTimeHM, showBanner } from './ui.js';
 
-const STORAGE_KEY = 'astrometeo_shmu_base_url';
-const DEFAULT_BASE_URL = 'https://www.shmu.sk/data/datanwp/v2/oblacnost/';
+const SHMU_STORAGE_KEY = 'astrometeo_shmu_custom_url';
+let shmuFrames = [];
+let shmuIndex = 0;
+let shmuPlaying = false;
+let shmuTimer = null;
+let shmuCustomMode = false;
 
-let baseUrl = DEFAULT_BASE_URL;
-let frames = [];
-let currentIdx = 0;
-let playTimer = null;
-
-function pad2(n) {
-    return String(n).padStart(2, '0');
+export function getShmuIndex() {
+    return shmuIndex;
 }
 
 export function initShmuSavedUrl() {
     try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) baseUrl = saved;
-    } catch {
-        // Ignoruj ak je localStorage blokovaný
-    }
-    const input = document.getElementById('shmu-url-input');
-    if (input) input.value = baseUrl;
+        const savedUrl = localStorage.getItem(SHMU_STORAGE_KEY);
+        if (savedUrl) {
+            const input = document.getElementById('shmu-img-url');
+            if (input) input.value = savedUrl;
+        }
+    } catch (_) {}
 }
 
 export function buildShmuSequence() {
-    frames = [];
     const now = new Date();
-    // Zaokrúhlime na celú hodinu smerom nadol v UTC
-    const startUtc = new Date(Date.UTC(
-        now.getUTCFullYear(),
-        now.getUTCMonth(),
-        now.getUTCDate(),
-        now.getUTCHours(),
-        0, 0, 0
-    ));
+    now.setUTCMinutes(0, 0, 0);
+    const cacheBust = Math.floor(Date.now() / 600000);
+    const frames = [];
 
-    const cleanBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
-    for (let h = 0; h < 24; h++) {
-        const dt = new Date(startUtc.getTime() + h * 3600000);
-        const dd = pad2(dt.getUTCDate());
-        const mm = pad2(dt.getUTCMonth() + 1);
-        const yyyy = dt.getUTCFullYear();
-        const hh = pad2(dt.getUTCHours());
+    for (let offset = 0; offset < 24; offset++) {
+        const d = new Date(now.getTime() + offset * 3600000);
+        const dd = String(d.getUTCDate()).padStart(2, '0');
+        const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+        const yyyy = d.getUTCFullYear();
+        const hh = String(d.getUTCHours()).padStart(2, '0');
+
+        const url = `https://www.shmu.sk/data/datanwp/bigoblacnost/bigoblacnost_${dd}${mm}${yyyy}-${hh}.png?t=${cacheBust}`;
+        const localDay = String(d.getDate()).padStart(2, '0');
+        const localMon = String(d.getMonth() + 1).padStart(2, '0');
+        const localTime = formatTimeHM(d);
+
         frames.push({
-            dt,
-            url: `${cleanBase}bigoblacnost_${dd}${mm}${yyyy}-${hh}.png`
+            url,
+            localLabel: `${localDay}.${localMon}. ${localTime}`,
+            utcLabel: `${hh}:00 UTC`,
+            offset
         });
     }
 
+    shmuFrames = frames;
     const scrubber = document.getElementById('shmu-scrubber');
     if (scrubber) {
-        scrubber.max = String(Math.max(0, frames.length - 1));
-        scrubber.value = '0';
+        scrubber.max = Math.max(0, shmuFrames.length - 1);
+        scrubber.value = 0;
     }
-    currentIdx = 0;
 }
 
-export function getShmuIndex() {
-    return currentIdx;
+function loadShmuImage(url) {
+    const img = document.getElementById('shmu-obl-img');
+    const fallback = document.getElementById('shmu-obl-fallback');
+    const titleEl = document.getElementById('shmu-fallback-title');
+
+    img.onload = () => {
+        img.classList.remove('hidden');
+        fallback.classList.add('hidden');
+    };
+    img.onerror = () => {
+        img.classList.add('hidden');
+        fallback.classList.remove('hidden');
+        titleEl.textContent = 'Obrázok pre túto hodinu zatiaľ nie je na SHMÚ dostupný';
+    };
+    img.src = url;
 }
 
-export function showShmuFrame(index) {
-    if (!frames.length) return;
-    currentIdx = Math.max(0, Math.min(frames.length - 1, index));
-    const fr = frames[currentIdx];
-
-    const img = document.getElementById('shmu-cloud-img');
-    const errBox = document.getElementById('shmu-img-error');
-    const lbl = document.getElementById('shmu-timestamp');
+export function showShmuFrame(idx) {
+    const stepInfo = document.getElementById('shmu-step-info');
+    const frameLabel = document.getElementById('shmu-frame-label');
     const scrubber = document.getElementById('shmu-scrubber');
 
-    if (scrubber) scrubber.value = String(currentIdx);
-    if (lbl) {
-        const dayStr = fr.dt.toLocaleDateString('sk-SK', { timeZone: 'Europe/Bratislava', day: '2-digit', month: '2-digit' });
-        lbl.textContent = `SHMÚ ALADIN Oblačnosť • ${dayStr} ${formatTimeHM(fr.dt)}`;
+    if (shmuCustomMode) {
+        const customUrl = document.getElementById('shmu-img-url').value.trim();
+        if (!customUrl) {
+            shmuCustomMode = false;
+        } else {
+            frameLabel.textContent = 'Vlastná URL snímka';
+            stepInfo.textContent = 'Vlastný obrázok';
+            loadShmuImage(customUrl);
+            return;
+        }
     }
 
-    if (img) {
-        if (errBox) errBox.classList.add('hidden');
-        img.classList.remove('hidden');
-        img.onerror = () => {
-            if (errBox) errBox.classList.remove('hidden');
-        };
-        img.src = fr.url;
+    if (!shmuFrames.length) buildShmuSequence();
+    const safeIdx = ((idx % shmuFrames.length) + shmuFrames.length) % shmuFrames.length;
+    shmuIndex = safeIdx;
+    scrubber.value = safeIdx;
+
+    const f = shmuFrames[safeIdx];
+    frameLabel.textContent = `SHMÚ: ${f.localLabel} (${f.utcLabel})`;
+    stepInfo.textContent = `+${f.offset}h • ${f.localLabel}`;
+    loadShmuImage(f.url);
+}
+
+export function startShmuPlay() {
+    if (shmuCustomMode) {
+        shmuCustomMode = false;
+        document.getElementById('shmu-img-url').value = '';
     }
+    if (!shmuFrames.length) buildShmuSequence();
+    shmuPlaying = true;
+    document.getElementById('shmu-icon-play').classList.add('hidden');
+    document.getElementById('shmu-icon-pause').classList.remove('hidden');
+    shmuTimer = setInterval(() => showShmuFrame(shmuIndex + 1), 900);
 }
 
 export function stopShmuPlay() {
-    if (playTimer) {
-        clearInterval(playTimer);
-        playTimer = null;
-    }
-    const btn = document.getElementById('btn-shmu-play');
-    if (btn) btn.textContent = '▶ Prehrať';
+    shmuPlaying = false;
+    if (shmuTimer) clearInterval(shmuTimer);
+    shmuTimer = null;
+    document.getElementById('shmu-icon-play')?.classList.remove('hidden');
+    document.getElementById('shmu-icon-pause')?.classList.add('hidden');
+}
+
+export function toggleShmuPlay() {
+    if (shmuPlaying) stopShmuPlay();
+    else startShmuPlay();
 }
 
 export function bindShmuControls() {
-    document.getElementById('btn-shmu-play')?.addEventListener('click', () => {
-        if (playTimer) {
-            stopShmuPlay();
+    document.getElementById('shmu-btn-play')?.addEventListener('click', toggleShmuPlay);
+    document.getElementById('shmu-btn-prev')?.addEventListener('click', () => {
+        stopShmuPlay(); shmuCustomMode = false; showShmuFrame(shmuIndex - 1);
+    });
+    document.getElementById('shmu-btn-next')?.addEventListener('click', () => {
+        stopShmuPlay(); shmuCustomMode = false; showShmuFrame(shmuIndex + 1);
+    });
+    document.getElementById('shmu-scrubber')?.addEventListener('input', e => {
+        stopShmuPlay(); shmuCustomMode = false; showShmuFrame(parseInt(e.target.value, 10));
+    });
+    document.getElementById('btn-shmu-load')?.addEventListener('click', () => {
+        const url = document.getElementById('shmu-img-url').value.trim();
+        if (!url) {
+            showBanner('Zadajte priamu URL obrázka alebo použite Auto 24h.', 'info');
             return;
         }
-        const btn = document.getElementById('btn-shmu-play');
-        if (btn) btn.textContent = '⏸ Pauza';
-        playTimer = setInterval(() => {
-            showShmuFrame((currentIdx + 1) % frames.length);
-        }, 700);
-    });
-
-    document.getElementById('shmu-scrubber')?.addEventListener('input', e => {
         stopShmuPlay();
-        showShmuFrame(parseInt(e.target.value, 10));
+        shmuCustomMode = true;
+        try { localStorage.setItem(SHMU_STORAGE_KEY, url); } catch (_) {}
+        showShmuFrame(0);
     });
-
-    document.getElementById('btn-shmu-save-url')?.addEventListener('click', () => {
-        const input = document.getElementById('shmu-url-input');
-        if (!input || !input.value.trim()) return;
-        baseUrl = input.value.trim();
-        try {
-            localStorage.setItem(STORAGE_KEY, baseUrl);
-        } catch {
-            // ignore
-        }
+    document.getElementById('btn-shmu-clear')?.addEventListener('click', () => {
+        stopShmuPlay();
+        shmuCustomMode = false;
+        document.getElementById('shmu-img-url').value = '';
+        try { localStorage.removeItem(SHMU_STORAGE_KEY); } catch (_) {}
         buildShmuSequence();
         showShmuFrame(0);
     });
