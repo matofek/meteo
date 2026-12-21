@@ -1,6 +1,21 @@
 import { RAD, DEG, SYNODIC_MONTH, state } from './config.js';
 
 const REF_NEW_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+const MOON_PHOTO_URL = './assets/moon-full.jpg';
+
+let moonImgPromise = null;
+
+function loadMoonPhoto() {
+    if (moonImgPromise) return moonImgPromise;
+    moonImgPromise = new Promise(resolve => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = MOON_PHOTO_URL;
+    });
+    return moonImgPromise;
+}
 
 function getMoonPhaseInfo(date) {
     const daysSince = (date.getTime() - REF_NEW_MOON_MS) / 86400000;
@@ -42,67 +57,111 @@ function getMoonAltitudeDeg(date, lat, lon) {
     return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * DEG;
 }
 
-function renderMoonSvg(phase) {
-    const r = 34;
-    const cx = 44, cy = 44;
-    const rx = Math.abs(Math.cos(phase * 2 * Math.PI)) * r;
+function ensureMoonCanvas(wrap) {
+    let canvas = wrap.querySelector('canvas');
+    if (canvas) return canvas;
+    canvas = document.createElement('canvas');
+    canvas.width = 368;
+    canvas.height = 368;
+    canvas.className = 'w-[184px] h-[184px] rounded-full block';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Fáza Mesiaca');
+    wrap.innerHTML = '';
+    wrap.appendChild(canvas);
+    return canvas;
+}
+
+function drawPhaseShadow(ctx, cx, cy, r, phase) {
+    // 3D tieňovanie fázy cez osvetlenú masku (korektný terminátor pre dorastanie aj ubúdanie)
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = ctx.canvas.width;
+    shadowCanvas.height = ctx.canvas.height;
+    const sctx = shadowCanvas.getContext('2d');
+
+    sctx.fillStyle = 'rgba(14, 12, 13, 0.88)';
+    sctx.fillRect(0, 0, shadowCanvas.width, shadowCanvas.height);
+
     const waxing = phase <= 0.5;
-    const sweepOuter = waxing ? 1 : 0;
-    const gibbous = phase > 0.25 && phase < 0.75;
-    const sweepInner = gibbous ? sweepOuter : (1 - sweepOuter);
-    const litPath = `M ${cx} ${cy - r} A ${r} ${r} 0 0 ${sweepOuter} ${cx} ${cy + r} A ${rx.toFixed(2)} ${r} 0 0 ${sweepInner} ${cx} ${cy - r} Z`;
+    const cosP = Math.cos(phase * 2 * Math.PI);
+    const rx = Math.max(0.5, Math.abs(cosP) * r);
 
-    return `
-        <svg class="w-[88px] h-[88px] shrink-0" viewBox="0 0 88 88" aria-label="Fáza Mesiaca">
-            <defs>
-                <radialGradient id="moon-glow" cx="50%" cy="50%" r="50%">
-                    <stop offset="55%" stop-color="#e7b18f" stop-opacity="0.22"/>
-                    <stop offset="100%" stop-color="#e7b18f" stop-opacity="0"/>
-                </radialGradient>
-                <radialGradient id="moon-surface" cx="42%" cy="38%" r="65%">
-                    <stop offset="0%" stop-color="#fff6ec"/>
-                    <stop offset="52%" stop-color="#e4d4c8"/>
-                    <stop offset="86%" stop-color="#b4a096"/>
-                    <stop offset="100%" stop-color="#87736a"/>
-                </radialGradient>
-                <radialGradient id="moon-earthshine" cx="50%" cy="50%" r="60%">
-                    <stop offset="0%" stop-color="#2e2929"/>
-                    <stop offset="80%" stop-color="#191617"/>
-                    <stop offset="100%" stop-color="#110f10"/>
-                </radialGradient>
-                <clipPath id="moon-clip">
-                    <circle cx="${cx}" cy="${cy}" r="${r}"/>
-                </clipPath>
-                <filter id="terminator-blur" x="-20%" y="-20%" width="140%" height="140%">
-                    <feGaussianBlur stdDeviation="1.4"/>
-                </filter>
-            </defs>
+    sctx.save();
+    sctx.globalCompositeOperation = 'destination-out';
+    sctx.beginPath();
+    if (waxing) {
+        sctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
+        sctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, cosP < 0);
+    } else {
+        sctx.arc(cx, cy, r, Math.PI / 2, -Math.PI / 2, false);
+        sctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, cosP < 0);
+    }
+    sctx.closePath();
+    sctx.fillStyle = '#000';
+    sctx.fill();
+    sctx.restore();
 
-            <!-- Jemná aura okolo Mesiaca -->
-            <circle cx="${cx}" cy="${cy}" r="43" fill="url(#moon-glow)"/>
+    // Jemné rozmazanie terminátora
+    ctx.save();
+    ctx.filter = 'blur(5px)';
+    ctx.drawImage(shadowCanvas, 0, 0);
+    ctx.restore();
+}
 
-            <!-- Neosvetlená strana (earthshine) -->
-            <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#moon-earthshine)" stroke="rgba(231,177,143,0.2)" stroke-width="0.9"/>
+async function renderMoonCanvas(canvas, phase, illum) {
+    const ctx = canvas.getContext('2d');
+    const size = canvas.width;
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = size * 0.455;
 
-            <!-- Osvetlená časť s mäkkým terminátorom -->
-            <g clip-path="url(#moon-clip)">
-                <path d="${litPath}" fill="url(#moon-surface)" filter="url(#terminator-blur)"/>
-                <!-- Jemné mesačné moria (maria) pre realistický vzhľad -->
-                <g opacity="0.22" fill="#5e4c45" clip-path="url(#moon-clip)">
-                    <ellipse cx="36" cy="31" rx="9" ry="7" transform="rotate(-15 36 31)"/>
-                    <ellipse cx="52" cy="34" rx="7" ry="6"/>
-                    <ellipse cx="48" cy="46" rx="10" ry="8" transform="rotate(18 48 46)"/>
-                    <ellipse cx="32" cy="48" rx="6" ry="5"/>
-                    <ellipse cx="58" cy="52" rx="5" ry="4"/>
-                    <circle cx="43" cy="24" r="3.5"/>
-                    <circle cx="41" cy="58" r="4"/>
-                </g>
-            </g>
+    ctx.clearRect(0, 0, size, size);
 
-            <!-- Jemný okrajový lesk -->
-            <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,240,228,0.12)" stroke-width="1"/>
-        </svg>
-    `;
+    // Subtílna atmosféra / aura na rovnakom 184px priemere
+    const aura = ctx.createRadialGradient(cx, cy, r * 0.88, cx, cy, size * 0.5);
+    aura.addColorStop(0, `rgba(231, 177, 143, ${0.06 + (illum / 100) * 0.14})`);
+    aura.addColorStop(1, 'rgba(231, 177, 143, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    const img = await loadMoonPhoto();
+    if (img) {
+        // Reálna fotka Mesiaca (NASA/LRO alebo vlastný snímok)
+        ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+    } else {
+        // Záložný neutrálny disk (bez falošných kráterov), kým nedoplníš assets/moon-full.jpg
+        const fallback = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+        fallback.addColorStop(0, '#ebe0d6');
+        fallback.addColorStop(0.7, '#b5a297');
+        fallback.addColorStop(1, '#5e504a');
+        ctx.fillStyle = fallback;
+        ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+
+    // Limb darkening (prirodzené stmavenie okraja gule)
+    const limb = ctx.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
+    limb.addColorStop(0, 'rgba(0,0,0,0)');
+    limb.addColorStop(1, 'rgba(12,10,11,0.52)');
+    ctx.fillStyle = limb;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // Fázový tieň + jemný earthshine
+    if (illum < 99) {
+        drawPhaseShadow(ctx, cx, cy, r, phase);
+    }
+
+    ctx.restore();
+
+    // Jemný okrajový prstenec pre zladenie s grafom oblačnosti
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(231, 177, 143, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 }
 
 export function updateMoonSection() {
@@ -110,8 +169,11 @@ export function updateMoonSection() {
     const { age, phase, illum, name } = getMoonPhaseInfo(now);
     const alt = getMoonAltitudeDeg(now, state.currentLoc.lat, state.currentLoc.lon);
 
-    const svgWrap = document.getElementById('moon-svg-wrap');
-    if (svgWrap) svgWrap.innerHTML = renderMoonSvg(phase);
+    const wrap = document.getElementById('moon-svg-wrap');
+    if (wrap) {
+        const canvas = ensureMoonCanvas(wrap);
+        renderMoonCanvas(canvas, phase, illum);
+    }
 
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     setTxt('val-moon-phase', name);
@@ -123,13 +185,13 @@ export function updateMoonSection() {
     if (impactEl) {
         if (alt < -2 || illum <= 15) {
             impactEl.textContent = 'Ideálne pre LRGB';
-            impactEl.className = 'text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200';
+            impactEl.className = 'text-[10px] font-mono text-emerald-300';
         } else if (illum <= 55) {
             impactEl.textContent = 'Mierny svit';
-            impactEl.className = 'text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200';
+            impactEl.className = 'text-[10px] font-mono text-amber-300';
         } else {
             impactEl.textContent = 'Radšej Hα / OIII';
-            impactEl.className = 'text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200';
+            impactEl.className = 'text-[10px] font-mono text-rose-300';
         }
     }
 }
