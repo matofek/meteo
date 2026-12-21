@@ -4,6 +4,7 @@ import { WindModule, degToCardinal } from './wind.js';
 import { CloudsModule } from './clouds.js';
 import { drawForecastChart } from './chart.js';
 import { renderForecastModule } from './forecast.js';
+import { renderCloudRings } from './cloud-rings.js';
 
 const STATIONS_DATA_URL = './data/stations.json';
 const MAX_STATION_AGE_MIN = 90;
@@ -518,6 +519,7 @@ function renderCurrentWeather(c, stationsData) {
 
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct}%`; };
+    renderCloudRings(cloudTotal, cloudLow, cloudMid, cloudHigh);
 
     const tempEl = document.getElementById('val-temp');
     const cardTitle = tempEl?.closest('.flex.items-start')?.querySelector('span.uppercase');
