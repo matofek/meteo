@@ -27,18 +27,18 @@ jobs:
           python-version: '3.12'
 
       - name: Inštalácia Python balíkov
-        run: pip install eccodes numpy requests
+        run: pip install eccodes numpy requests scipy pillow
 
-      - name: Stiahnutie a spracovanie ALADIN GRIB
+      - name: Stiahnutie a spracovanie ALADIN GRIB + WebGL atlasu
         run: python scripts/fetch_aladin.py
 
-      - name: Uloženie data/aladin.json do repozitára
+      - name: Uloženie data/aladin.json a aladin_clouds.png do repozitára
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/aladin.json data/aladin_inventory.json
+          git add data/aladin.json data/aladin_clouds.png
           if ! git diff --cached --quiet; then
-            git commit -m "Update SHMU ALADIN data"
+            git commit -m "Update SHMU ALADIN data & WebGL cloud atlas"
             git push
           else
             echo "Žiadne zmeny v dátach."
