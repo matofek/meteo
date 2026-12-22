@@ -134,5 +134,100 @@ body.night-vision {
 
 /* Scrollbar */
 .chart-scroll::-webkit-scrollbar { height: 6px; }
+/* 1. Srdce cez celú hero kartu (bez tmavých pásov po stranách) */
+.hero-nebula {
+    background-image:
+        linear-gradient(108deg, rgba(16, 13, 14, 0.72) 0%, rgba(16, 13, 14, 0.22) 52%, rgba(16, 13, 14, 0.50) 100%),
+        linear-gradient(180deg, rgba(16, 13, 14, 0.12) 0%, rgba(16, 13, 14, 0.08) 46%, rgba(16, 13, 14, 0.78) 100%),
+        url('../assets/heart-hero.jpg');
+    background-size: cover;
+    background-position: center 42%;
+    background-repeat: no-repeat;
+}
+
+/* 2. Zrušenie „bubliny na bubline“ v hlavičke */
+header button,
+header .glass-pill,
+header span.border {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+header .preset-btn {
+    border-radius: 0;
+    border-bottom: 1.5px solid transparent;
+    padding-left: 0.15rem;
+    padding-right: 0.15rem;
+}
+
+header .preset-btn.is-active,
+header .preset-btn.accent-chip {
+    background: transparent !important;
+    border-top-color: transparent !important;
+    border-left-color: transparent !important;
+    border-right-color: transparent !important;
+    border-bottom: 1.5px solid var(--heart-core) !important;
+    color: #fff5ee;
+}
+
+/* 3. Zrušenie „bubliny na bubline“ v hero karte (farebná bodka rosy ostane) */
+.hero-nebula .glass-pill,
+.hero-nebula .glass-panel,
+.hero-nebula #dew-warning,
+.hero-nebula #twilight-badge,
+.hero-nebula #val-astro-score,
+.hero-nebula div.rounded-xl,
+.hero-nebula div.rounded-2xl,
+.hero-nebula div.rounded-lg {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+.hero-nebula #dew-warning {
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.hero-nebula #twilight-badge,
+.hero-nebula #val-astro-score {
+    padding-left: 0;
+    padding-right: 0;
+    border-radius: 0;
+}
+
+/* 4. Mesiac a kruh oblačnosti centrované pekne pod sebou */
+div:has(> #moon-svg-wrap) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+}
+
+div:has(> #moon-svg-wrap) > div {
+    width: 100%;
+    text-align: center;
+}
+
+div:has(> #moon-svg-wrap) > div > div {
+    justify-content: center;
+}
+
+#moon-svg-wrap,
+#cloud-rings-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    margin-right: auto;
+}
 .chart-scroll::-webkit-scrollbar-track { background: rgba(20, 18, 19, 0.6); border-radius: 9999px; }
 .chart-scroll::-webkit-scrollbar-thumb { background: rgba(196, 131, 103, 0.45); border-radius: 9999px; }
