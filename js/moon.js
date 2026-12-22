@@ -71,39 +71,48 @@ function ensureMoonCanvas(wrap) {
     return canvas;
 }
 
-function drawPhaseShadow(ctx, cx, cy, r, phase) {
-    // 3D tieňovanie fázy cez osvetlenú masku (korektný terminátor pre dorastanie aj ubúdanie)
-    const shadowCanvas = document.createElement('canvas');
-    shadowCanvas.width = ctx.canvas.width;
-    shadowCanvas.height = ctx.canvas.height;
-    const sctx = shadowCanvas.getContext('2d');
-
-    sctx.fillStyle = 'rgba(14, 12, 13, 0.88)';
-    sctx.fillRect(0, 0, shadowCanvas.width, shadowCanvas.height);
+function drawPhaseShadow(ctx, cx, cy, r, phase, illum) {
+    // Pri 100 % splne nekreslíme žiadny tieň
+    if (illum >= 99) return;
 
     const waxing = phase <= 0.5;
+    // cosP: +1 pri nove, 0 pri štvrti, -1 pri splne
     const cosP = Math.cos(phase * 2 * Math.PI);
     const rx = Math.max(0.5, Math.abs(cosP) * r);
 
-    sctx.save();
-    sctx.globalCompositeOperation = 'destination-out';
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Jemnejšie zatienenie pri takmer plnom mesiaci
+    const shadowAlpha = illum >= 90 ? 0.72 : 0.86;
+
+    // Kreslíme priamo tvar neosvetlenej časti (tieň)
+    const sc = document.createElement('canvas');
+    sc.width = ctx.canvas.width;
+    sc.height = ctx.canvas.height;
+    const sctx = sc.getContext('2d');
+
     sctx.beginPath();
     if (waxing) {
-        sctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false);
-        sctx.ellipse(cx, cy, rx, r, 0, Math.PI / 2, -Math.PI / 2, cosP < 0);
+        // Severná pologuľa, dorastajúci: tieň je vľavo, svetlo vpravo
+        sctx.arc(cx, cy, r + 1, Math.PI / 2, -Math.PI / 2, false);
+        // Ak cosP > 0 (kosák, <50%): elipsa sa vydúva doprava (väčší tieň)
+        // Ak cosP < 0 (gibbous, >50%): elipsa sa vydúva doľava (menší tieň)
+        sctx.ellipse(cx, cy, rx, r + 1, 0, -Math.PI / 2, Math.PI / 2, cosP < 0);
     } else {
-        sctx.arc(cx, cy, r, Math.PI / 2, -Math.PI / 2, false);
-        sctx.ellipse(cx, cy, rx, r, 0, -Math.PI / 2, Math.PI / 2, cosP < 0);
+        // Severná pologuľa, ubúdajúci: tieň je vpravo, svetlo vľavo
+        sctx.arc(cx, cy, r + 1, -Math.PI / 2, Math.PI / 2, false);
+        sctx.ellipse(cx, cy, rx, r + 1, 0, Math.PI / 2, -Math.PI / 2, cosP < 0);
     }
     sctx.closePath();
-    sctx.fillStyle = '#000';
+    sctx.fillStyle = `rgba(14, 12, 13, ${shadowAlpha})`;
     sctx.fill();
-    sctx.restore();
 
-    // Jemné rozmazanie terminátora
-    ctx.save();
-    ctx.filter = 'blur(5px)';
-    ctx.drawImage(shadowCanvas, 0, 0);
+    // Mäkší terminátor
+    ctx.filter = 'blur(4px)';
+    ctx.drawImage(sc, 0, 0);
     ctx.restore();
 }
 
@@ -116,7 +125,7 @@ async function renderMoonCanvas(canvas, phase, illum) {
 
     ctx.clearRect(0, 0, size, size);
 
-    // Subtílna atmosféra / aura na rovnakom 184px priemere
+    // Subtílna aura na rovnakom 184px priemere
     const aura = ctx.createRadialGradient(cx, cy, r * 0.88, cx, cy, size * 0.5);
     aura.addColorStop(0, `rgba(231, 177, 143, ${0.06 + (illum / 100) * 0.14})`);
     aura.addColorStop(1, 'rgba(231, 177, 143, 0)');
@@ -130,10 +139,9 @@ async function renderMoonCanvas(canvas, phase, illum) {
 
     const img = await loadMoonPhoto();
     if (img) {
-        // Reálna fotka Mesiaca (NASA/LRO alebo vlastný snímok)
         ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
     } else {
-        // Záložný neutrálny disk (bez falošných kráterov), kým nedoplníš assets/moon-full.jpg
+        // Fallback disk, kým nie je nahrané assets/moon-full.jpg
         const fallback = ctx.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
         fallback.addColorStop(0, '#ebe0d6');
         fallback.addColorStop(0.7, '#b5a297');
@@ -141,6 +149,26 @@ async function renderMoonCanvas(canvas, phase, illum) {
         ctx.fillStyle = fallback;
         ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
+
+    // Prirodzené stmavenie okraja gule (limb darkening)
+    const limb = ctx.createRadialGradient(cx, cy, r * 0.48, cx, cy, r);
+    limb.addColorStop(0, 'rgba(0,0,0,0)');
+    limb.addColorStop(1, 'rgba(12,10,11,0.45)');
+    ctx.fillStyle = limb;
+    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+    // Fázový tieň
+    drawPhaseShadow(ctx, cx, cy, r, phase, illum);
+
+    ctx.restore();
+
+    // Jemný okrajový prstenec pre zladenie s grafom oblačnosti
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(231, 177, 143, 0.24)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+}
 
     // Limb darkening (prirodzené stmavenie okraja gule)
     const limb = ctx.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
