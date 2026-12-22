@@ -345,43 +345,20 @@
                     <!-- Slot pre kruhový 3-pruhový SVG graf (doplníme v kroku 3) -->
                     <div id="cloud-rings-wrap" class="flex items-center justify-center py-1"></div>
 
-                    <div class="space-y-2.5">
-                        <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-stone-200">Celková</span>
-                                <span id="val-cloud-total" class="font-mono text-white font-semibold">--%</span>
-                            </div>
-                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
-                                <div id="bar-cloud-total" class="h-full bg-[#e7b18f] rounded-full transition-all" style="width:0%"></div>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-rose-200">Nízka (&lt; 2 km • inverzia)</span>
-                                <span id="val-cloud-low" class="font-mono text-rose-200">--%</span>
-                            </div>
-                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
-                                <div id="bar-cloud-low" class="h-full bg-[#98584b] rounded-full transition-all" style="width:0%"></div>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-amber-200">Stredná (2 – 6 km)</span>
-                                <span id="val-cloud-mid" class="font-mono text-amber-200">--%</span>
-                            </div>
-                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
-                                <div id="bar-cloud-mid" class="h-full bg-[#c48367] rounded-full transition-all" style="width:0%"></div>
-                            </div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-sky-200">Vysoká (&gt; 6 km • cirrus)</span>
-                                <span id="val-cloud-high" class="font-mono text-sky-200">--%</span>
-                            </div>
-                            <div class="h-1.5 bg-black/40 rounded-full overflow-hidden">
-                                <div id="bar-cloud-high" class="h-full bg-sky-300 rounded-full transition-all" style="width:0%"></div>
-                            </div>
-                        </div>
+<div class="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center text-xs">
+    <div>
+        <span class="block text-[10px] uppercase tracking-wider text-[#98584b] font-semibold">Nízka</span>
+        <span id="val-cloud-low" class="font-display text-base font-semibold text-[#e7a698]">--%</span>
+    </div>
+    <div>
+        <span class="block text-[10px] uppercase tracking-wider text-[#c48367] font-semibold">Stredná</span>
+        <span id="val-cloud-mid" class="font-display text-base font-semibold text-[#e4b39b]">--%</span>
+    </div>
+    <div>
+        <span class="block text-[10px] uppercase tracking-wider text-[#e7b18f] font-semibold">Vysoká</span>
+        <span id="val-cloud-high" class="font-display text-base font-semibold text-[#f5d5bf]">--%</span>
+    </div>
+</div>
                     </div>
                 </section>
 
