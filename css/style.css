@@ -488,3 +488,26 @@ body.night-vision #mobile-loc-sheet .sheet-panel {
 .chart-scroll::-webkit-scrollbar { height: 6px; }
 .chart-scroll::-webkit-scrollbar-track { background: rgba(20, 18, 19, 0.6); border-radius: 9999px; }
 .chart-scroll::-webkit-scrollbar-thumb { background: rgba(196, 131, 103, 0.45); border-radius: 9999px; }
+/* --- PWA APP FEEL POLISH --- */
+button, a, nav, .mobile-topbar, .preset-btn {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.mobile-topbar,
+.preset-btn,
+button,
+#mobile-loc-sheet h2 {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+@media (display-mode: standalone) {
+    html, body {
+        overscroll-behavior-y: contain;
+    }
+
+    footer {
+        padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    }
+}
