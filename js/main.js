@@ -18,6 +18,14 @@ import { updateMoonSection } from './moon.js';
 import { drawForecastChart } from './chart.js';
 import { initForecastControls, drawMeteogram } from './forecast.js';
 
+function syncPresetButtons(activeKey) {
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        const isActive = Boolean(activeKey) && btn.dataset.preset === activeKey;
+        btn.classList.toggle('is-active', isActive);
+        if (!isActive) btn.classList.remove('accent-chip');
+    });
+}
+
 function syncMobileLocationLabels() {
     const name = state.currentLoc?.name || 'Košice';
     const topLoc = document.getElementById('mobile-topbar-loc');
@@ -152,11 +160,14 @@ function bindEvents() {
             if (!PRESETS[key]) return;
             state.currentLoc = { ...PRESETS[key] };
             setPresetActive(key);
+            syncPresetButtons(key);
             setLocSheetOpen(false);
             onLocationChanged();
         });
     });
 
+    document.getElementById('mobile-topbar-loc-btn')?.addEventListener('click', () => setLocSheetOpen(true));
+    document.getElementById('mobile-hero-loc-btn')?.addEventListener('click', () => setLocSheetOpen(true));
     document.getElementById('btn-open-loc-sheet')?.addEventListener('click', () => setLocSheetOpen(true));
     document.getElementById('btn-close-loc-sheet')?.addEventListener('click', () => setLocSheetOpen(false));
     document.querySelector('#mobile-loc-sheet [data-close-sheet]')?.addEventListener('click', () => setLocSheetOpen(false));
@@ -197,6 +208,7 @@ function bindEvents() {
                     lon: pos.coords.longitude
                 };
                 setPresetActive(null);
+                syncPresetButtons(null);
                 onLocationChanged();
                 showBanner('Poloha bola aktualizovaná (použitý najbližší bod ALADIN).', 'success');
             },
@@ -252,24 +264,6 @@ function bindEvents() {
     });
 }
 
-// Štart aplikácie
-initShmuSavedUrl();
-initForecastControls();
-bindEvents();
-setPresetActive('kosice');
-syncMobileLocationLabels();
-updateMobileScrollFX();
-const mapInstance = initMap();
-WindModule.init(mapInstance);
-CloudsModule.init(mapInstance);
-activateSubLayer(state.activeLayerType);
-buildShmuSequence();
-updateMoonSection();
-updateTwilightCard();
-fetchWeather(false);
-fetchRainViewer();
-fetchJetStream();
-fetchKpIndex();
 // --- PWA: Service Worker + inštalačný dialóg (Android/Chrome) ---
 let deferredInstallPrompt = null;
 
@@ -319,4 +313,23 @@ function initPwa() {
     }
 }
 
+// Štart aplikácie
+initShmuSavedUrl();
+initForecastControls();
+bindEvents();
+setPresetActive('kosice');
+syncPresetButtons('kosice');
+syncMobileLocationLabels();
+updateMobileScrollFX();
+const mapInstance = initMap();
+WindModule.init(mapInstance);
+CloudsModule.init(mapInstance);
+activateSubLayer(state.activeLayerType);
+buildShmuSequence();
+updateMoonSection();
+updateTwilightCard();
+fetchWeather(false);
+fetchRainViewer();
+fetchJetStream();
+fetchKpIndex();
 initPwa();
