@@ -52,7 +52,7 @@ body {
     inset: 0;
 }
 
-/* Mobil: ostré Srdce na celú obrazovku + vopred rozmazaná GPU vrstva (crossfade cez opacity) */
+/* Mobil: ostré Srdce na celú obrazovku + predrozmazaná GPU vrstva (crossfade cez opacity) */
 .nebula-bg-sharp {
     background-image:
         linear-gradient(180deg, rgba(16, 13, 14, 0.42) 0%, rgba(16, 13, 14, 0.08) 36%, rgba(16, 13, 14, 0.56) 100%),
@@ -125,10 +125,15 @@ body {
     gap: 12px;
 }
 
-#mobile-topbar-loc {
+#mobile-topbar-loc-btn {
     opacity: var(--topbar-title-p);
     transform: translate3d(0, calc((1 - var(--topbar-title-p)) * 10px), 0);
     will-change: opacity, transform;
+}
+
+#mobile-topbar-loc {
+    opacity: 1;
+    transform: none;
 }
 
 .mobile-icon-btn {
@@ -209,7 +214,7 @@ body.night-vision #mobile-night-trigger {
     to { transform: translate3d(0, 0, 0); }
 }
 
-/* Tlačidlá lokalít: na mobile pohodlné pill dlaždice, na desktope minimalistické podčiarknutie */
+/* Tlačidlá lokalít: v bottom sheete pohodlné pill dlaždice */
 #mobile-loc-sheet .preset-btn {
     min-height: 44px;
     border-radius: 14px;
@@ -227,6 +232,49 @@ body.night-vision #mobile-night-trigger {
 #mobile-loc-sheet .preset-btn.accent-chip {
     background: linear-gradient(135deg, rgba(152, 88, 75, 0.48), rgba(196, 131, 103, 0.28)) !important;
     border: 1px solid rgba(231, 177, 143, 0.52) !important;
+    color: #fff5ee !important;
+    font-weight: 600;
+}
+
+/* Rýchly horizontálny pás lokalít na mobile / úzkom okne (< 1024 px) */
+.mobile-preset-strip {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 4px 2px 2px;
+    margin-top: 6px;
+}
+
+.mobile-preset-strip::-webkit-scrollbar {
+    display: none;
+}
+
+.mobile-preset-strip .preset-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    border-bottom: 1.5px solid transparent;
+    color: rgba(244, 236, 231, 0.72);
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 6px 1px 4px;
+    min-height: 36px;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.mobile-preset-strip .preset-btn.is-active,
+.mobile-preset-strip .preset-btn.accent-chip {
+    background: transparent !important;
+    border-top: none !important;
+    border-left: none !important;
+    border-right: none !important;
+    border-bottom: 1.5px solid var(--heart-core) !important;
+    border-radius: 0 !important;
     color: #fff5ee !important;
     font-weight: 600;
 }
@@ -275,7 +323,7 @@ body.night-vision #mobile-night-trigger {
 }
 
 .hero-metrics-card {
-    margin-top: clamp(7.5rem, 23svh, 13.5rem);
+    margin-top: clamp(5.5rem, 19svh, 11rem);
     border-radius: 24px;
     padding: 18px 18px 16px;
     background: linear-gradient(155deg, rgba(46, 36, 36, 0.50) 0%, rgba(20, 17, 18, 0.68) 100%);
@@ -342,6 +390,7 @@ body.night-vision #mobile-night-trigger {
     header .preset-btn {
         background: transparent;
         border: none;
+        border-radius: 0;
         border-bottom: 1.5px solid transparent;
         color: rgba(230, 218, 211, 0.62);
         padding: 0.2rem 0.1rem;
@@ -362,6 +411,7 @@ body.night-vision #mobile-night-trigger {
         border-left: none !important;
         border-right: none !important;
         border-bottom: 1.5px solid var(--heart-core) !important;
+        border-radius: 0 !important;
         color: #fff5ee !important;
         font-weight: 600;
     }
