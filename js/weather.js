@@ -5,6 +5,7 @@ import { CloudsModule } from './clouds.js';
 import { drawForecastChart } from './chart.js';
 import { renderForecastModule } from './forecast.js';
 import { renderCloudRings } from './cloud-rings.js';
+import { renderWeatherIcon, resolveWeatherState } from './weather-icons.js';
 
 const STATIONS_DATA_URL = './data/stations.json';
 const MAX_STATION_AGE_MIN = 90;
