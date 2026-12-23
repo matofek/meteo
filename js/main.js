@@ -270,3 +270,53 @@ fetchWeather(false);
 fetchRainViewer();
 fetchJetStream();
 fetchKpIndex();
+// --- PWA: Service Worker + inštalačný dialóg (Android/Chrome) ---
+let deferredInstallPrompt = null;
+
+function isStandaloneMode() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function initPwa() {
+    const installBtn = document.getElementById('btn-install-pwa');
+
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        if (installBtn && !isStandaloneMode()) {
+            installBtn.classList.remove('hidden');
+        }
+    });
+
+    installBtn?.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installBtn.classList.add('hidden');
+    });
+
+    window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        installBtn?.classList.add('hidden');
+    });
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js', {
+                scope: './',
+                updateViaCache: 'none'
+            }).then(reg => {
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible') {
+                        reg.update().catch(() => {});
+                    }
+                });
+            }).catch(err => {
+                console.warn('Service Worker registrácia zlyhala:', err);
+            });
+        });
+    }
+}
+
+initPwa();
