@@ -43,7 +43,7 @@
 </head>
 <body class="text-stone-100 min-h-screen font-sans">
 
-    <!-- Fixné GPU pozadie (na mobile ostré Srdce + pre-blurred vrstva; na desktope heart-bg.jpg) -->
+    <!-- Fixné GPU pozadie (na  ostré Srdce + pre-blurred vrstva; na desktope heart-bg.jpg) -->
     <div id="nebula-bg-layers" aria-hidden="true">
         <div class="nebula-bg-sharp"></div>
         <div class="nebula-bg-blur"></div>
@@ -51,17 +51,17 @@
     </div>
 
     <!-- Mobilná horná lišta (HyperOS štýl: lokalita vpláva pri scrollovaní) -->
-    <div class="mobile-topbar lg:hidden" role="banner">
-        <div class="mobile-topbar-inner">
-            <span id="mobile-topbar-loc" class="font-display text-lg font-semibold tracking-tight text-white truncate">Košice</span>
+    <div class="-topbar lg:hidden" role="banner">
+        <div class="-topbar-inner">
+            <span id="-topbar-loc" class="font-display text-lg font-semibold tracking-tight text-white truncate">Košice</span>
             <div class="flex items-center gap-1 shrink-0">
-                <button id="btn-open-loc-sheet" type="button" class="mobile-icon-btn" aria-label="Vybrať lokalitu" title="Lokality a GPS">
+                <button id="btn-open-loc-sheet" type="button" class="-icon-btn" aria-label="Vybrať lokalitu" title="Lokality a GPS">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
-                <button id="mobile-refresh-trigger" type="button" class="mobile-icon-btn" aria-label="Obnoviť dáta" title="Obnoviť">
+                <button id="-refresh-trigger" type="button" class="-icon-btn" aria-label="Obnoviť dáta" title="Obnoviť">
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
                 </button>
-                <button id="mobile-night-trigger" type="button" class="mobile-icon-btn" aria-label="Nočný červený režim" title="Nočný režim">
+                <button id="-night-trigger" type="button" class="-icon-btn" aria-label="Nočný červený režim" title="Nočný režim">
                     <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>
                 </button>
             </div>
@@ -88,6 +88,9 @@
             <button id="mobile-gps-trigger" type="button" class="w-full py-2.5 rounded-2xl accent-chip text-sm font-medium flex items-center justify-center gap-2 transition">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
                 Použiť moju GPS polohu
+            </button>
+            <button id="btn-install-pwa" type="button" class="hidden w-full mt-2 py-2.5 rounded-2xl glass-pill text-sm font-medium text-stone-100 hover:text-white flex items-center justify-center gap-2 transition">
+                Nainštalovať ako aplikáciu
             </button>
             <p id="mobile-sheet-meta" class="text-[11px] font-mono text-stone-400 text-center mt-3 leading-relaxed"></p>
         </div>
