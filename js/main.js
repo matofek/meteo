@@ -18,7 +18,56 @@ import { updateMoonSection } from './moon.js';
 import { drawForecastChart } from './chart.js';
 import { initForecastControls, drawMeteogram } from './forecast.js';
 
+function syncMobileLocationLabels() {
+    const name = state.currentLoc?.name || 'Košice';
+    const topLoc = document.getElementById('mobile-topbar-loc');
+    const heroLoc = document.getElementById('mobile-hero-loc');
+    if (topLoc) topLoc.textContent = name;
+    if (heroLoc) heroLoc.textContent = name;
+
+    const metaEl = document.getElementById('mobile-sheet-meta');
+    if (metaEl && Number.isFinite(state.currentLoc?.lat) && Number.isFinite(state.currentLoc?.lon)) {
+        metaEl.textContent = `${state.currentLoc.lat.toFixed(2)}°N ${state.currentLoc.lon.toFixed(2)}°E • SHMÚ AWS & ALADIN 4.5 km`;
+    }
+}
+
+function setLocSheetOpen(open) {
+    const sheet = document.getElementById('mobile-loc-sheet');
+    if (!sheet) return;
+    sheet.classList.toggle('hidden', !open);
+    document.body.style.overflow = open ? 'hidden' : '';
+}
+
+// HyperOS scroll-blur efekt (len CSS premenné -> GPU kompozícia bez trhania)
+let scrollTicking = false;
+function updateMobileScrollFX() {
+    scrollTicking = false;
+    const root = document.documentElement;
+    if (window.innerWidth >= 1024) {
+        root.style.setProperty('--scroll-p', '0');
+        root.style.setProperty('--hero-fade-p', '0');
+        root.style.setProperty('--topbar-title-p', '0');
+        root.style.setProperty('--topbar-bg-p', '0');
+        return;
+    }
+
+    const y = window.scrollY || window.pageYOffset || 0;
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+
+    root.style.setProperty('--scroll-p', clamp01(y / 230).toFixed(3));
+    root.style.setProperty('--hero-fade-p', clamp01(y / 145).toFixed(3));
+    root.style.setProperty('--topbar-title-p', clamp01((y - 80) / 95).toFixed(3));
+    root.style.setProperty('--topbar-bg-p', clamp01((y - 40) / 110).toFixed(3));
+}
+
+function requestMobileScrollFX() {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    requestAnimationFrame(updateMobileScrollFX);
+}
+
 function onLocationChanged() {
+    syncMobileLocationLabels();
     updateMapMarker();
     updateMoonSection();
     updateTwilightCard();
@@ -32,8 +81,8 @@ function setSubLayerBtnStyle(activeId) {
         const el = document.getElementById(id);
         if (!el) return;
         el.className = id === activeId
-            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+            ? 'px-2.5 py-1 rounded-xl font-medium accent-chip transition'
+            : 'px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition';
     });
 }
 
@@ -71,8 +120,8 @@ function switchMainTab(tab) {
 
     if (tab === 'radar') {
         stopShmuPlay();
-        tabRadar.className = 'px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition';
-        tabShmu.className = 'px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+        tabRadar.className = 'px-3 py-1 rounded-xl font-medium accent-chip transition';
+        tabShmu.className = 'px-3 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition';
         viewRadar.classList.remove('hidden');
         viewShmu.classList.add('hidden');
         subcontrols.classList.remove('hidden');
@@ -86,8 +135,8 @@ function switchMainTab(tab) {
         stopAnimation();
         WindModule.hide();
         CloudsModule.hide();
-        tabShmu.className = 'px-3 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition';
-        tabRadar.className = 'px-3 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+        tabShmu.className = 'px-3 py-1 rounded-xl font-medium accent-chip transition';
+        tabRadar.className = 'px-3 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition';
         viewShmu.classList.remove('hidden');
         viewRadar.classList.add('hidden');
         subcontrols.classList.add('hidden');
@@ -103,8 +152,34 @@ function bindEvents() {
             if (!PRESETS[key]) return;
             state.currentLoc = { ...PRESETS[key] };
             setPresetActive(key);
+            setLocSheetOpen(false);
             onLocationChanged();
         });
+    });
+
+    document.getElementById('btn-open-loc-sheet')?.addEventListener('click', () => setLocSheetOpen(true));
+    document.getElementById('btn-close-loc-sheet')?.addEventListener('click', () => setLocSheetOpen(false));
+    document.querySelector('#mobile-loc-sheet [data-close-sheet]')?.addEventListener('click', () => setLocSheetOpen(false));
+
+    document.getElementById('mobile-gps-trigger')?.addEventListener('click', () => {
+        setLocSheetOpen(false);
+        document.getElementById('btn-gps')?.click();
+    });
+
+    document.getElementById('mobile-refresh-trigger')?.addEventListener('click', e => {
+        const btn = e.currentTarget;
+        btn.classList.remove('is-spinning');
+        void btn.offsetWidth;
+        btn.classList.add('is-spinning');
+        document.getElementById('btn-refresh')?.click();
+    });
+
+    document.getElementById('mobile-night-trigger')?.addEventListener('click', () => {
+        document.getElementById('btn-night')?.click();
+    });
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') setLocSheetOpen(false);
     });
 
     document.getElementById('btn-gps')?.addEventListener('click', () => {
@@ -137,7 +212,7 @@ function bindEvents() {
         fetchWeather(true);
         fetchRainViewer();
         fetchKpIndex();
-        if (!document.getElementById('view-shmu-obl').classList.contains('hidden')) {
+        if (!document.getElementById('view-shmu-obl')?.classList.contains('hidden')) {
             showShmuFrame(getShmuIndex());
         }
         showBanner('Obnovujem dáta SHMÚ ALADIN, WebGL oblačnosť, radar a astro výpočty...', 'info');
@@ -146,8 +221,8 @@ function bindEvents() {
     document.getElementById('btn-night')?.addEventListener('click', e => {
         const isNight = document.body.classList.toggle('night-vision');
         e.currentTarget.className = isNight
-            ? 'px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-500/50 text-xs font-medium text-rose-200 transition flex items-center gap-1.5'
-            : 'px-3 py-1.5 rounded-xl bg-slatecard border border-slateborder text-xs font-medium text-rose-300 hover:border-rose-500/50 transition flex items-center gap-1.5';
+            ? 'text-rose-200 font-semibold transition flex items-center gap-1.5'
+            : 'text-rose-200/90 hover:text-rose-100 transition flex items-center gap-1.5';
     });
 
     document.getElementById('tab-radar')?.addEventListener('click', () => switchMainTab('radar'));
@@ -166,7 +241,9 @@ function bindEvents() {
 
     bindShmuControls();
 
+    window.addEventListener('scroll', requestMobileScrollFX, { passive: true });
     window.addEventListener('resize', () => {
+        requestMobileScrollFX();
         drawForecastChart();
         drawMeteogram();
         getMap()?.invalidateSize();
@@ -180,6 +257,8 @@ initShmuSavedUrl();
 initForecastControls();
 bindEvents();
 setPresetActive('kosice');
+syncMobileLocationLabels();
+updateMobileScrollFX();
 const mapInstance = initMap();
 WindModule.init(mapInstance);
 CloudsModule.init(mapInstance);
