@@ -94,11 +94,18 @@
                     <!-- Spodná pätička s plynulým prechodom -->
                     <div class="hero-footer-scrim px-6 sm:px-8 pt-16 pb-5 sm:pb-6 space-y-3.5">
 
-                        <!-- Hlavná teplota + 4 metriky na jednej spodnej osi -->
+                        <!-- Hlavná teplota + monochromatická ikona/popis počasia + 4 metriky -->
                         <div class="flex flex-col xl:flex-row xl:items-end xl:justify-between gap-5">
-                            <div class="shrink-0 flex items-baseline gap-3.5">
-                                <span id="val-temp" class="font-display text-6xl sm:text-7xl font-bold tracking-tight text-white leading-[0.9]">--°C</span>
-                                <span id="val-apparent" class="text-xs sm:text-sm font-mono text-stone-200/85 whitespace-nowrap">Pocit. --°C</span>
+                            <div class="shrink-0 flex items-center gap-3.5">
+                                <span id="val-weather-icon" class="text-stone-100/90 shrink-0 flex items-center justify-center w-9 h-9"></span>
+                                <div class="leading-none">
+                                    <span id="val-temp" class="font-display text-6xl sm:text-7xl font-bold tracking-tight text-white block leading-[0.9]">--°C</span>
+                                    <div class="flex items-baseline gap-2 mt-1.5 text-xs font-mono">
+                                        <span id="val-weather-label" class="text-stone-100/95 font-sans font-medium">--</span>
+                                        <span class="text-stone-400">•</span>
+                                        <span id="val-apparent" class="text-stone-300/85 whitespace-nowrap">Pocit. --°C</span>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 lg:gap-x-7 gap-y-3 xl:text-right">
