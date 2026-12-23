@@ -1,10 +1,41 @@
 {
-  "name": "AstroMeteo KE — SHMÚ ALADIN",
-  "short_name": "AstroMeteo KE",
-  "description": "Astronomická a meteorologická aplikácia pre východné Slovensko založená na SHMÚ ALADIN 4.5 km.",
+  "id": "./",
+  "name": "AstroMeteo KE",
+  "short_name": "AstroMeteo",
+  "description": "Nočné meteo a astrofotografický prehľad pre Košice a okolie (SHMÚ AWS & ALADIN 4.5 km).",
+  "lang": "sk",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#080b10",
-  "theme_color": "#080b10",
-  "lang": "sk"
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "theme_color": "#161314",
+  "background_color": "#161314",
+  "categories": ["weather", "utilities"],
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }
