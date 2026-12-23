@@ -35,6 +35,24 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+function calcSolarAltitudeDeg(date, lat, lon) {
+    const rad = Math.PI / 180;
+    const deg = 180 / Math.PI;
+    const d = (date.getTime() / 86400000 + 2440587.5) - 2451545.0;
+    const g = (357.529 + 0.98560028 * d) * rad;
+    const q = 280.459 + 0.98564736 * d;
+    const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
+    const e = (23.439 - 0.00000036 * d) * rad;
+
+    const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+    const dec = Math.asin(Math.sin(e) * Math.sin(L));
+    const gmst = (280.46061837 + 360.98564736629 * d) % 360;
+    const ha = (gmst + lon) * rad - ra;
+    const latR = lat * rad;
+    const sinAlt = Math.sin(latR) * Math.sin(dec) + Math.cos(latR) * Math.cos(dec) * Math.cos(ha);
+    return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * deg;
+}
+
 function toSlovakLocalIso(utcIso) {
     const dt = new Date(utcIso);
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -443,7 +461,7 @@ function updateStationMetaBox(c, stationsData) {
     }
 
     if (!c.is_live_station) {
-        metaBox.className = 'mt-2 px-2.5 py-1.5 rounded-xl bg-obsidian/50 border border-slateborder/80 text-[10px] font-mono text-slate-400';
+        metaBox.className = 'pt-1.5 border-t border-white/10 text-[10px] font-mono text-stone-400';
         if (c.stale_station) {
             const staleDt = new Date(c.stale_station.time_utc);
             metaBox.textContent = `Stanica ${c.stale_station.short} je neaktuálna (${formatDateTimeSK(staleDt)}) • zobrazený model ALADIN`;
@@ -461,7 +479,7 @@ function updateStationMetaBox(c, stationsData) {
     if (typeof c.ground_temp_5cm === 'number') {
         const gRisk = typeof c.dew_point_2m === 'number' && (c.ground_temp_5cm - c.dew_point_2m) <= 1.5;
         const gFreeze = c.ground_temp_5cm <= 0.0;
-        const gCls = gRisk || gFreeze ? 'text-rose-300 font-semibold' : 'text-slate-300';
+        const gCls = gRisk || gFreeze ? 'text-rose-300 font-semibold' : 'text-stone-200';
         const gTag = gFreeze ? ' (mráz)' : (gRisk ? ' (rosa!)' : '');
         parts.push(`<span>5 cm: <strong class="${gCls}">${c.ground_temp_5cm.toFixed(1)}°C${gTag}</strong></span>`);
     }
@@ -472,7 +490,7 @@ function updateStationMetaBox(c, stationsData) {
         parts.push(`<span>Dohľ.: <strong class="${visCls}">${visTxt}</strong></span>`);
     }
 
-    parts.push(`<span class="text-slate-400">ALADIN: ${c.aladin_temp.toFixed(1)}°C (${deltaSign}${delta.toFixed(1)}°)</span>`);
+    parts.push(`<span class="text-stone-400">ALADIN: ${c.aladin_temp.toFixed(1)}°C (${deltaSign}${delta.toFixed(1)}°)</span>`);
 
     let inversionHtml = '';
     if (['kosice', 'idka', 'kojsovka'].includes(state.resolvedLocKey) && stationsData?.stations) {
@@ -487,16 +505,16 @@ function updateStationMetaBox(c, stationsData) {
             const kjVis = typeof kj.dohl_m === 'number'
                 ? ` • dohľ. ${kj.dohl_m >= 1000 ? (kj.dohl_m / 1000).toFixed(1) + ' km' : kj.dohl_m + ' m'}`
                 : '';
-            inversionHtml = `<div class="mt-1 pt-1 border-t border-slateborder/60 text-slate-400">${invTag}KE ${ke.t.toFixed(1)}°C ↔ Kojšovka ${kj.t.toFixed(1)}°C (Δ${dSign}${diff.toFixed(1)}°${kjVis})</div>`;
+            inversionHtml = `<div class="mt-0.5 text-stone-400">${invTag}KE ${ke.t.toFixed(1)}°C ↔ Kojšovka ${kj.t.toFixed(1)}°C (Δ${dSign}${diff.toFixed(1)}°${kjVis})</div>`;
         }
     }
 
     const noteHtml = c.station_note ? ` • ${c.station_note}` : '';
-    metaBox.className = 'mt-2 px-2.5 py-1.5 rounded-xl bg-obsidian/60 border border-slateborder/80 text-[10px] font-mono text-slate-300 leading-relaxed';
+    metaBox.className = 'pt-1.5 border-t border-white/10 text-[10px] font-mono text-stone-300/90 leading-relaxed';
     metaBox.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-slate-400 mb-0.5">
+        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-stone-400">
             <span><span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 align-middle"></span>Živé meranie SHMÚ (${stTime})${noteHtml}</span>
-            <span class="text-slate-500">#${c.station_id}</span>
+            <span class="text-stone-500">#${c.station_id}</span>
         </div>
         <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">${parts.join('')}</div>
         ${inversionHtml}
@@ -519,11 +537,11 @@ function renderCurrentWeather(c, stationsData) {
     const cloudHigh = Math.round(c.cloud_cover_high ?? 0);
 
     const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    const setW = (id, pct) => { const el = document.getElementById(id); if (el) el.style.width = `${pct}%`; };
     renderCloudRings(cloudTotal, cloudLow, cloudMid, cloudHigh);
 
     const tempEl = document.getElementById('val-temp');
-    const cardTitle = tempEl?.closest('.flex.items-start')?.querySelector('span.uppercase');
+    const cardTitle = tempEl?.closest('.hero-nebula')?.querySelector('span.uppercase')
+        || tempEl?.closest('.flex.items-start')?.querySelector('span.uppercase');
     if (cardTitle) {
         cardTitle.textContent = c.is_live_station
             ? `Aktuálne • Stanica SHMÚ (${c.station_short})`
@@ -536,6 +554,36 @@ function renderCurrentWeather(c, stationsData) {
     setTxt('val-dew-spread', dewSpread.toFixed(1));
     setTxt('val-humidity', humidity !== null ? `${humidity}%` : '--%');
     setTxt('val-wind', `${wind.toFixed(1)} m/s`);
+
+    // Monochromatická ikona a popis aktuálneho počasia vedľa teploty
+    const lat = Number(state.currentLoc?.lat);
+    const lon = Number(state.currentLoc?.lon);
+    const isDay = Number.isFinite(lat) && Number.isFinite(lon)
+        ? calcSolarAltitudeDeg(new Date(), lat, lon) > -0.833
+        : true;
+    const livePrecipRate = typeof c.precip_5m === 'number' ? c.precip_5m * 12 : null;
+    const precipMm = livePrecipRate !== null && livePrecipRate > 0
+        ? livePrecipRate
+        : (typeof c.precipitation === 'number' ? c.precipitation : 0);
+    const isFreezingRain = precipMm >= 0.1 && temp > 0 && temp <= 2.5
+        && typeof c.ground_temp_5cm === 'number' && c.ground_temp_5cm <= 0.0;
+
+    const wx = resolveWeatherState({
+        cloudTotal,
+        cloudLow,
+        precipMm,
+        tempC: temp,
+        dewSpread,
+        visibilityM: typeof c.visibility_m === 'number' ? c.visibility_m : null,
+        isDay,
+        isThunder: (c.cape ?? 0) >= 400 && precipMm >= 1.0,
+        isFreezing: isFreezingRain
+    });
+
+    const wxIconEl = document.getElementById('val-weather-icon');
+    if (wxIconEl) wxIconEl.innerHTML = renderWeatherIcon(wx.icon, 'w-9 h-9');
+    const wxLabelEl = document.getElementById('val-weather-label');
+    if (wxLabelEl) wxLabelEl.textContent = wx.label;
 
     const pEl = document.getElementById('val-pressure');
     if (pEl) {
@@ -562,34 +610,27 @@ function renderCurrentWeather(c, stationsData) {
     }
     WindModule.updateHudFromCurrent(c);
 
-    setTxt('val-cloud-total-badge', `${cloudTotal}%`);
     setTxt('val-cloud-total', `${cloudTotal}%`);
-    setW('bar-cloud-total', cloudTotal);
     setTxt('val-cloud-low', `${cloudLow}%`);
-    setW('bar-cloud-low', cloudLow);
     setTxt('val-cloud-mid', `${cloudMid}%`);
-    setW('bar-cloud-mid', cloudMid);
     setTxt('val-cloud-high', `${cloudHigh}%`);
-    setW('bar-cloud-high', cloudHigh);
 
     const dewBox = document.getElementById('dew-warning');
     const dewDot = document.getElementById('dew-dot');
     const dewText = document.getElementById('dew-status-text');
     if (dewBox && dewDot && dewText) {
+        dewBox.className = 'flex items-center justify-between gap-3';
         if (dewSpread <= 1.5) {
-            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-rose-500/40 bg-rose-950/35 flex items-center justify-between text-xs';
-            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse';
-            dewText.className = 'font-semibold text-[11px] text-rose-300';
+            dewDot.className = 'w-2 h-2 rounded-full bg-rose-500 animate-pulse';
+            dewText.className = 'font-medium tracking-wider text-[11px] text-rose-300';
             dewText.textContent = 'RIZIKO ROSY';
         } else if (dewSpread <= 3.0) {
-            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-950/30 flex items-center justify-between text-xs';
-            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
-            dewText.className = 'font-semibold text-[11px] text-amber-300';
+            dewDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            dewText.className = 'font-medium tracking-wider text-[11px] text-amber-300';
             dewText.textContent = 'POZOR NA ROSU';
         } else {
-            dewBox.className = 'mt-2.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 flex items-center justify-between text-xs';
-            dewDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
-            dewText.className = 'font-semibold text-[11px] text-emerald-300';
+            dewDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            dewText.className = 'font-medium tracking-wider text-[11px] text-emerald-300';
             dewText.textContent = 'OPTIKA SUCHÁ';
         }
     }
@@ -602,13 +643,13 @@ function renderCurrentWeather(c, stationsData) {
     if (scoreEl && labelEl) {
         scoreEl.textContent = `${score}%`;
         if (score >= 75) {
-            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-emerald-300';
             labelEl.textContent = 'Výborné na pozorovanie';
         } else if (score >= 45) {
-            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40';
+            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-amber-300';
             labelEl.textContent = 'Premenlivé podmienky';
         } else {
-            scoreEl.className = 'mt-0.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-sm font-bold font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40';
+            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-rose-300';
             labelEl.textContent = 'Nevhodné / Zamračené';
         }
     }
