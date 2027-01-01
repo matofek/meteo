@@ -1,6 +1,7 @@
 import { state } from './config.js';
 import { calcAstroIndex } from './ui.js';
 import { getSunPosition } from './astro.js';
+import { getMoonAltitudeDeg, getMoonPhaseInfo } from './moon.js';
 
 const SK_DAYS = ['Ne', 'Po', 'Ut', 'St', 'Št', 'Pi', 'So'];
 
@@ -8,64 +9,131 @@ let renderedPoints = [];
 let hoverIndex = null;
 
 function weatherCodeMeta(code) {
-    if (code === 0) return { label: 'Jasno', icon: sunSvg('#fbbf24') };
+    if (code === 0) return { label: 'Jasno', icon: sunSvg('#e7b18f') };
     if (code === 1 || code === 2) return { label: 'Polojasno', icon: partlyCloudySvg() };
-    if (code === 3) return { label: 'Zamračené', icon: cloudSvg('#94a3b8') };
+    if (code === 3) return { label: 'Zamračené', icon: cloudSvg('#a8a29e') };
     if (code === 45 || code === 48) return { label: 'Hmla', icon: fogSvg() };
     if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return { label: 'Dážď', icon: rainSvg() };
     if ([71, 73, 75, 77, 85, 86].includes(code)) return { label: 'Sneh', icon: snowSvg() };
     if ([95, 96, 99].includes(code)) return { label: 'Búrka', icon: stormSvg() };
-    return { label: 'Oblačno', icon: cloudSvg('#94a3b8') };
+    return { label: 'Oblačno', icon: cloudSvg('#a8a29e') };
 }
 
 function sunSvg(color) {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2"><circle cx="12" cy="12" r="4" fill="${color}" fill-opacity="0.25"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8"><circle cx="12" cy="12" r="4" fill="${color}" fill-opacity="0.22"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>`;
 }
 function cloudSvg(color) {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 19h11a4.5 4.5 0 00.9-8.9A6 6 0 006.7 8.4 4 4 0 006.5 19z"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="${color}" fill-opacity="0.2" stroke="${color}" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M6.5 19h11a4.5 4.5 0 00.9-8.9A6 6 0 006.7 8.4 4 4 0 006.5 19z"/></svg>`;
 }
 function partlyCloudySvg() {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3" fill="#fbbf24" fill-opacity="0.35" stroke="#fbbf24" stroke-width="1.6"/><path d="M8 19h9.5a3.5 3.5 0 00.7-6.9A4.8 4.8 0 008.7 11a3.2 3.2 0 00-.7 8z" fill="#94a3b8" fill-opacity="0.28" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><circle cx="9" cy="8" r="3" fill="#e7b18f" fill-opacity="0.3" stroke="#e7b18f" stroke-width="1.6"/><path d="M8 19h9.5a3.5 3.5 0 00.7-6.9A4.8 4.8 0 008.7 11a3.2 3.2 0 00-.7 8z" fill="#a8a29e" fill-opacity="0.25" stroke="#d6d3d1" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 }
 function fogSvg() {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round"><path d="M5 10h14M3 14h18M6 18h12"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#a8a29e" stroke-width="1.7" stroke-linecap="round"><path d="M5 10h14M3 14h18M6 18h12"/></svg>`;
 }
 function rainSvg() {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 15h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7.5 3.5 3.5 0 006.5 15z" fill="#64748b" fill-opacity="0.25" stroke="#94a3b8" stroke-width="1.6"/><path d="M8 18l-1 3m5-3l-1 3m5-3l-1 3" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 15h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7.5 3.5 3.5 0 006.5 15z" fill="#78716c" fill-opacity="0.25" stroke="#a8a29e" stroke-width="1.6"/><path d="M8 18l-1 3m5-3l-1 3m5-3l-1 3" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"/></svg>`;
 }
 function snowSvg() {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#94a3b8" fill-opacity="0.2" stroke="#cbd5e1" stroke-width="1.6"/><circle cx="8.5" cy="18.5" r="1.1" fill="#e0f2fe"/><circle cx="12.5" cy="19.5" r="1.1" fill="#e0f2fe"/><circle cx="16" cy="18" r="1.1" fill="#e0f2fe"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#a8a29e" fill-opacity="0.2" stroke="#d6d3d1" stroke-width="1.6"/><circle cx="8.5" cy="18.5" r="1.1" fill="#e0f2fe"/><circle cx="12.5" cy="19.5" r="1.1" fill="#e0f2fe"/><circle cx="16" cy="18" r="1.1" fill="#e0f2fe"/></svg>`;
 }
 function stormSvg() {
-    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#64748b" fill-opacity="0.3" stroke="#94a3b8" stroke-width="1.6"/><path d="M13 14l-2.5 4h2.5l-1.5 3.5L16 16.5h-2.5L15 14" stroke="#facc15" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+    return `<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none"><path d="M6.5 14.5h11a3.5 3.5 0 00.7-6.9A5 5 0 008 7 3.5 3.5 0 006.5 14.5z" fill="#78716c" fill-opacity="0.3" stroke="#a8a29e" stroke-width="1.6"/><path d="M13 14l-2.5 4h2.5l-1.5 3.5L16 16.5h-2.5L15 14" stroke="#facc15" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
 }
 
 function getLongRangeBtn() {
     return document.getElementById('btn-range-72h') || document.getElementById('btn-range-7d');
 }
 
-function calcNightAstroForDay(dayStr, nextDayStr) {
+function calcNightStatsForDay(dayStr, nextDayStr) {
     const h = state.hourlyData;
-    if (!h || !h.time) return null;
-    let sumCloud = 0, sumLow = 0, sumSpread = 0, sumWind = 0, n = 0;
+    if (!h || !h.time || !h.time.length) return null;
+
+    const { lat, lon } = state.currentLoc;
+    const utcList = h.time_utc || h.time;
+    const candidates = [];
 
     for (let i = 0; i < h.time.length; i++) {
         const ts = h.time[i];
         const datePart = ts.slice(0, 10);
         const hr = parseInt(ts.slice(11, 13), 10);
-        const isNight = (datePart === dayStr && hr >= 20) || (nextDayStr && datePart === nextDayStr && hr <= 4);
-        if (!isNight) continue;
+        const inOvernightWindow = (datePart === dayStr && hr >= 16) || (nextDayStr && datePart === nextDayStr && hr <= 8);
+        if (!inOvernightWindow) continue;
 
-        sumCloud += h.cloud_cover?.[i] ?? 50;
-        sumLow += h.cloud_cover_low?.[i] ?? 20;
-        const t = h.temperature_2m?.[i] ?? 10;
-        const dp = h.dew_point_2m?.[i] ?? t;
-        sumSpread += Math.max(0, t - dp);
-        sumWind += h.wind_speed_10m?.[i] ?? 2;
-        n++;
+        const dt = new Date(utcList[i]);
+        const sunAlt = getSunPosition(dt, lat, lon).altitudeDeg;
+        if (sunAlt > -12) continue;
+
+        candidates.push({
+            idx: i,
+            hr,
+            dt,
+            sunAlt,
+            cloud: h.cloud_cover?.[i] ?? 50,
+            low: h.cloud_cover_low?.[i] ?? 20,
+            temp: h.temperature_2m?.[i] ?? 10,
+            dew: h.dew_point_2m?.[i] ?? (h.temperature_2m?.[i] ?? 10),
+            wind: h.wind_speed_10m?.[i] ?? 2
+        });
     }
-    if (n === 0) return null;
-    return calcAstroIndex(sumCloud / n, sumLow / n, sumSpread / n, sumWind / n);
+
+    if (!candidates.length) return null;
+    // Preferuj čistú astronomickú tmu (<= -18°); počas letných bielych nocí použi nautickú (<= -12°)
+    const astroOnly = candidates.filter(c => c.sunAlt <= -18);
+    const items = astroOnly.length >= 2 ? astroOnly : candidates;
+
+    let sumCloud = 0;
+    let sumAstro = 0;
+    let bestStart = null;
+    let bestLen = 0;
+    let curStart = null;
+    let curLen = 0;
+
+    for (let k = 0; k < items.length; k++) {
+        const it = items[k];
+        sumCloud += it.cloud;
+        const spread = Math.max(0, it.temp - it.dew);
+        const moonAlt = getMoonAltitudeDeg(it.dt, lat, lon);
+        const moonIllum = getMoonPhaseInfo(it.dt).illum;
+        sumAstro += calcAstroIndex(it.cloud, it.low, spread, it.wind, {
+            altDeg: moonAlt,
+            illumPct: moonIllum,
+            mode: state.astroMode
+        });
+
+        const isClear = it.cloud <= 25;
+        const isConsecutive = k > 0 && items[k].idx === items[k - 1].idx + 1;
+        if (isClear) {
+            if (curLen === 0 || !isConsecutive) {
+                curStart = it.hr;
+                curLen = 1;
+            } else {
+                curLen++;
+            }
+            if (curLen > bestLen) {
+                bestLen = curLen;
+                bestStart = curStart;
+            }
+        } else {
+            curLen = 0;
+            curStart = null;
+        }
+    }
+
+    let clearWindowLabel = 'bez okna';
+    if (bestLen >= 2 && bestStart !== null) {
+        const endHr = (bestStart + bestLen) % 24;
+        clearWindowLabel = `${String(bestStart).padStart(2, '0')}–${String(endHr).padStart(2, '0')}h`;
+    } else if (bestLen === 1 && bestStart !== null) {
+        clearWindowLabel = `~1h (${String(bestStart).padStart(2, '0')}h)`;
+    }
+
+    return {
+        avgCloud: Math.round(sumCloud / items.length),
+        astroScore: Math.round(sumAstro / items.length),
+        clearWindowLabel,
+        hasClearWindow: bestLen >= 2
+    };
 }
 
 function updateRangeButtons() {
@@ -73,14 +141,14 @@ function updateRangeButtons() {
     const b72 = getLongRangeBtn();
     if (b48) {
         b48.className = state.forecastRange === '48h'
-            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+            ? 'px-2.5 py-1 rounded-xl font-medium accent-chip transition'
+            : 'px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition';
     }
     if (b72) {
         b72.textContent = '72 hodín (ALADIN)';
         b72.className = state.forecastRange === '72h'
-            ? 'px-2.5 py-1 rounded-lg font-medium bg-sky-500/20 text-sky-300 transition'
-            : 'px-2.5 py-1 rounded-lg font-medium text-slate-400 hover:text-white transition';
+            ? 'px-2.5 py-1 rounded-xl font-medium accent-chip transition'
+            : 'px-2.5 py-1 rounded-xl font-medium text-stone-300 hover:text-white transition';
     }
 }
 
@@ -91,6 +159,7 @@ export function renderDailyCards() {
 
     grid.innerHTML = '';
     const count = Math.min(4, d.time.length);
+    const modeTag = state.astroMode === 'nb' ? 'Hα' : 'LRGB';
 
     for (let i = 0; i < count; i++) {
         const dayStr = d.time[i];
@@ -105,40 +174,48 @@ export function renderDailyCards() {
         const rainMm = typeof d.precipitation_sum?.[i] === 'number' ? d.precipitation_sum[i] : 0;
         const windMax = typeof d.wind_speed_10m_max?.[i] === 'number' ? d.wind_speed_10m_max[i].toFixed(1) : '--';
         const gustMax = typeof d.wind_gusts_10m_max?.[i] === 'number' ? d.wind_gusts_10m_max[i].toFixed(0) : null;
-        const nightAstro = calcNightAstroForDay(dayStr, nextDayStr);
+        const night = calcNightStatsForDay(dayStr, nextDayStr);
 
-        let astroCls = 'bg-slate-800 text-slate-400 border-slate-700';
-        if (nightAstro !== null) {
-            if (nightAstro >= 75) astroCls = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
-            else if (nightAstro >= 45) astroCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35';
+        let astroCls = 'bg-white/5 text-stone-400 border-white/10';
+        if (night) {
+            if (night.astroScore >= 75) astroCls = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35';
+            else if (night.astroScore >= 45) astroCls = 'bg-amber-500/15 text-amber-300 border-amber-500/35';
             else astroCls = 'bg-rose-500/15 text-rose-300 border-rose-500/35';
         }
+
+        const nightLineHtml = night
+            ? `<div class="text-[10px] font-mono text-stone-300/90 flex items-center justify-between gap-1 pt-1 border-t border-white/10">
+                   <span>Noc: <strong class="${night.avgCloud <= 25 ? 'text-emerald-300' : night.avgCloud <= 60 ? 'text-amber-300' : 'text-stone-300'}">${night.avgCloud}%</strong></span>
+                   <span class="${night.hasClearWindow ? 'text-heartCore font-semibold' : 'text-stone-400'}">${night.clearWindowLabel}</span>
+               </div>`
+            : `<div class="text-[10px] font-mono text-stone-500 pt-1 border-t border-white/10 text-center">Noc mimo 72h okna</div>`;
 
         const isSelected = state.forecastRange === `day:${i}`;
         const card = document.createElement('button');
         card.type = 'button';
         card.className = isSelected
-            ? 'text-left p-3 rounded-xl bg-sky-500/12 border border-sky-400/60 transition flex flex-col justify-between gap-2'
-            : 'text-left p-3 rounded-xl bg-obsidian/70 border border-slateborder hover:border-slate-500 transition flex flex-col justify-between gap-2';
+            ? 'text-left p-3 rounded-2xl accent-chip transition flex flex-col justify-between gap-2'
+            : 'text-left p-3 rounded-2xl bg-black/25 border border-white/10 hover:border-[#e7b18f]/35 transition flex flex-col justify-between gap-2';
 
         card.innerHTML = `
             <div class="flex items-center justify-between gap-1">
                 <div>
                     <span class="text-xs font-bold text-white block leading-tight">${dayLabel}</span>
-                    <span class="text-[10px] font-mono text-slate-400">${dateShort} • ${meta.label}</span>
+                    <span class="text-[10px] font-mono text-stone-400">${dateShort} • ${meta.label}</span>
                 </div>
                 ${meta.icon}
             </div>
             <div class="flex items-baseline justify-between font-mono">
-                <span class="text-base font-bold text-orange-300">${tMax}°</span>
-                <span class="text-xs text-sky-300/80">${tMin}°</span>
+                <span class="text-base font-bold text-heartCore">${tMax}°</span>
+                <span class="text-xs text-stone-300/80">${tMin}°</span>
             </div>
-            <div class="text-[10px] font-mono text-slate-400 flex items-center justify-between">
-                <span class="${rainMm > 0.2 ? 'text-blue-300' : 'text-slate-500'}">${rainMm.toFixed(1)} mm</span>
+            <div class="text-[10px] font-mono text-stone-400 flex items-center justify-between">
+                <span class="${rainMm > 0.2 ? 'text-sky-300' : 'text-stone-500'}">${rainMm.toFixed(1)} mm</span>
                 <span>${windMax}${gustMax ? `/${gustMax}` : ''} m/s</span>
             </div>
-            <div class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono text-center ${astroCls}">
-                Noc Astro: ${nightAstro !== null ? nightAstro + '%' : '--'}
+            ${nightLineHtml}
+            <div class="px-1.5 py-0.5 rounded-lg border text-[10px] font-mono text-center ${astroCls}">
+                ${modeTag}: ${night ? night.astroScore + '%' : '--'}
             </div>
         `;
 
@@ -201,10 +278,10 @@ function updateReadout(point) {
             : state.forecastRange === '72h'
                 ? 'ALADIN 72h (celý beh)'
                 : `${renderedPoints[0].dayShort} ${renderedPoints[0].dateLabel}`;
-        el.innerHTML = `<span class="text-sky-300 font-semibold">${label}:</span> ` +
+        el.innerHTML = `<span class="text-heartCore font-semibold">${label}:</span> ` +
             `Teplota <span class="text-orange-300">${minT.toFixed(1)}°..${maxT.toFixed(1)}°C</span> • ` +
-            `Úhrn zrážok <span class="text-blue-300">${sumRain.toFixed(1)} mm</span> ` +
-            `<span class="text-slate-500 hidden sm:inline">• (prejdite po grafe pre detail)</span>`;
+            `Úhrn zrážok <span class="text-sky-300">${sumRain.toFixed(1)} mm</span> ` +
+            `<span class="text-stone-400 hidden sm:inline">• (prejdite po grafe pre detail)</span>`;
         return;
     }
 
@@ -214,8 +291,8 @@ function updateReadout(point) {
     el.innerHTML = `<span class="text-white font-semibold">${point.dayShort} ${point.dateLabel} ${point.hourLabel}</span> • ` +
         `T <span class="text-orange-300 font-semibold">${point.temp.toFixed(1)}°C</span> • ` +
         `Ros.bod <span class="text-cyan-300">${point.dew.toFixed(1)}°C</span> (Δ${spread.toFixed(1)}°)${dewWarn} • ` +
-        `Obl. <span class="text-slate-200">${Math.round(point.cloud)}%</span> (nízka ${Math.round(point.cloudLow)}%) • ` +
-        `Zrážky <span class="text-blue-300">${point.rain.toFixed(1)} mm</span> • ` +
+        `Obl. <span class="text-stone-200">${Math.round(point.cloud)}%</span> (nízka ${Math.round(point.cloudLow)}%) • ` +
+        `Zrážky <span class="text-sky-300">${point.rain.toFixed(1)} mm</span> • ` +
         `Vietor <span class="text-emerald-300">${point.wind.toFixed(1)}/${point.gust.toFixed(0)} m/s</span>${jetTxt}`;
 }
 
@@ -417,7 +494,7 @@ export function drawMeteogram() {
     for (let i = 0; i < pts.length; i++) {
         if (i % stepLbl === 0 || i === pts.length - 1) {
             const hr = pts[i].localHr;
-            ctx.fillStyle = hr === 0 ? '#38bdf8' : '#94a3b8';
+            ctx.fillStyle = hr === 0 ? '#e7b18f' : '#94a3b8';
             const txt = hr === 0 ? `${pts[i].dayShort} ${pts[i].dateLabel}` : pts[i].hourLabel;
             ctx.fillText(txt, pts[i].x, cssHeight - 7);
         }

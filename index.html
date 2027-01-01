@@ -71,7 +71,7 @@
         </div>
     </div>
 
-    <!-- Mobilný bottom sheet na výber lokalít a GPS -->
+    <!-- Mobilný bottom sheet na výber lokalít s mini-prehľadom teploty a oblačnosti -->
     <div id="mobile-loc-sheet" class="mobile-sheet lg:hidden hidden" role="dialog" aria-modal="true" aria-label="Výber lokality">
         <div class="sheet-backdrop" data-close-sheet="true"></div>
         <div class="sheet-panel glass-panel">
@@ -81,12 +81,30 @@
                 <button id="btn-close-loc-sheet" type="button" class="text-xs text-stone-300 hover:text-white px-2 py-1">Zavrieť</button>
             </div>
             <div class="grid grid-cols-2 gap-2 mb-3">
-                <button type="button" class="preset-btn is-active" data-preset="kosice">Košice</button>
-                <button type="button" class="preset-btn" data-preset="idka">Idka</button>
-                <button type="button" class="preset-btn" data-preset="kojsovka">Kojšovská hoľa</button>
-                <button type="button" class="preset-btn" data-preset="presov">Prešov</button>
-                <button type="button" class="preset-btn" data-preset="svidnik">Svidník</button>
-                <button type="button" class="preset-btn" data-preset="poprad">Poprad</button>
+                <button type="button" class="preset-btn is-active" data-preset="kosice">
+                    <span class="preset-name">Košice</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
+                <button type="button" class="preset-btn" data-preset="idka">
+                    <span class="preset-name">Idka</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
+                <button type="button" class="preset-btn" data-preset="kojsovka">
+                    <span class="preset-name">Kojšovská hoľa</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
+                <button type="button" class="preset-btn" data-preset="presov">
+                    <span class="preset-name">Prešov</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
+                <button type="button" class="preset-btn" data-preset="svidnik">
+                    <span class="preset-name">Svidník</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
+                <button type="button" class="preset-btn" data-preset="poprad">
+                    <span class="preset-name">Poprad</span>
+                    <span class="preset-meta">--° · --%</span>
+                </button>
             </div>
             <button id="mobile-gps-trigger" type="button" class="w-full py-2.5 rounded-2xl accent-chip text-sm font-medium flex items-center justify-center gap-2 transition">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
@@ -138,7 +156,7 @@
             <!-- ĽAVÝ STĹPEC (desktop 2/3 šírky; mobile display:contents pre presné poradie kariet) -->
             <main class="layout-main">
 
-                <!-- 1. HERO KARTA: na mobile priehľadné Srdce + HyperOS scroll-fade; na desktope karta so spodnou pätičkou -->
+                <!-- 1. HERO KARTA -->
                 <section class="hero-nebula hero-text-shadow order-1 lg:order-none">
 
                     <!-- Horný riadok -->
@@ -157,6 +175,11 @@
                                 <span id="val-astro-label" class="text-[11px] text-stone-200/85 hidden sm:inline">Načítavam...</span>
                                 <span id="val-astro-score" class="font-display text-3xl sm:text-4xl font-bold leading-none text-heartCore">--%</span>
                             </div>
+                            <div class="inline-flex items-center justify-end gap-2 mt-1.5 text-[10px] font-mono" role="group" aria-label="Režim fotenia">
+                                <button id="btn-mode-lrgb" type="button" class="astro-mode-btn is-active" aria-pressed="true">LRGB</button>
+                                <span class="text-stone-500/70">/</span>
+                                <button id="btn-mode-nb" type="button" class="astro-mode-btn" aria-pressed="false">Hα·OIII</button>
+                            </div>
                         </div>
                     </div>
 
@@ -170,7 +193,7 @@
                         <button type="button" class="preset-btn" data-preset="poprad">Poprad</button>
                     </nav>
 
-                    <!-- Spodná pätička (desktop = scrim pätička; mobile = display:contents, temp ostáva hore a karta ide nižšie) -->
+                    <!-- Spodná pätička -->
                     <div class="hero-footer-scrim">
 
                         <!-- Hlavná teplota + monochromatická ikona/popis počasia -->
@@ -188,7 +211,7 @@
                             </div>
                         </div>
 
-                        <!-- Metriky + kontrola rosy + živý SHMÚ blok + astronomická tma -->
+                        <!-- Metriky + kontrola rosy + živý SHMÚ blok + astronomická tma a okno bez Mesiaca -->
                         <div class="hero-metrics-card">
                             <div class="hero-metrics-grid grid grid-cols-2 sm:grid-cols-4 gap-x-6 lg:gap-x-7 gap-y-3 xl:text-right">
                                 <div>
@@ -220,9 +243,10 @@
                                 </div>
 
                                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] font-mono text-stone-300/90 pt-1">
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                         <span id="twilight-badge" class="text-heartCore font-semibold">--</span>
                                         <span>Astro tma: <strong id="val-dark-duration" class="text-white">--h --m</strong></span>
+                                        <span>Bez Mesiaca: <strong id="val-moonless-window" class="text-emerald-300">--</strong></span>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                         <span>Západ <strong id="val-sunset" class="text-white">--:--</strong></span>
@@ -352,7 +376,7 @@
                     </div>
                 </section>
 
-                <!-- 3. 24-HODINOVÝ PROFIL OBLAČNOSTI (mobile order 2 — hneď pod hero metrikami) -->
+                <!-- 3. 24-HODINOVÝ PROFIL OBLAČNOSTI (mobile order 2) -->
                 <section class="glass-panel rounded-3xl p-4 space-y-2.5 order-2 lg:order-none">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="font-display text-sm font-semibold text-stone-100">24-hodinový profil oblačnosti &amp; Astro Index</h2>
@@ -361,6 +385,7 @@
                             <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-rose-400/60 inline-block rounded-sm"></span>Nízka</span>
                             <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-amber-300 inline-block"></span>Stredná</span>
                             <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-sky-300 inline-block"></span>Vysoká</span>
+                            <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 border-b border-dashed border-[#e7b18f] inline-block"></span>Mesiac</span>
                             <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 bg-indigo-400/40 inline-block rounded-sm"></span>Astro tma</span>
                         </div>
                     </div>
@@ -398,10 +423,10 @@
                 </section>
             </main>
 
-            <!-- PRAVÝ ASTROPANEL (desktop 1/3 sticky; mobile display:contents pod grafmi a mapou) -->
+            <!-- PRAVÝ ASTROPANEL -->
             <aside class="layout-aside">
 
-                <!-- 1. Fáza Mesiaca (reálny moon.js + assets/moon-full.jpg) -->
+                <!-- 1. Fáza Mesiaca (reálny moon.js + východ/západ + najbližší nov) -->
                 <section class="glass-panel rounded-3xl p-5 space-y-3 text-center order-5 lg:order-none">
                     <div class="flex items-center justify-between gap-2 text-left">
                         <span class="text-[11px] uppercase tracking-[0.16em] text-heartCore font-medium">Fáza Mesiaca</span>
@@ -419,6 +444,21 @@
                             <span id="val-moon-age">Vek: --</span>
                             <span>•</span>
                             <span id="val-moon-alt">--</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/10 text-center">
+                        <div>
+                            <span class="block text-[9px] uppercase tracking-wider text-stone-400">Východ</span>
+                            <span id="val-moon-rise" class="font-mono text-xs font-semibold text-stone-100">--:--</span>
+                        </div>
+                        <div>
+                            <span class="block text-[9px] uppercase tracking-wider text-stone-400">Západ</span>
+                            <span id="val-moon-set" class="font-mono text-xs font-semibold text-stone-100">--:--</span>
+                        </div>
+                        <div>
+                            <span class="block text-[9px] uppercase tracking-wider text-stone-400">Nov</span>
+                            <span id="val-moon-newmoon" class="font-mono text-xs font-semibold text-heartCore">--</span>
                         </div>
                     </div>
                 </section>

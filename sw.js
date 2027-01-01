@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'astrometeo-v3';
+const CACHE_VERSION = 'astrometeo-v4';
 
 const CORE_PRECACHE = [
     './',

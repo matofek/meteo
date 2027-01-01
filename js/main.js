@@ -11,19 +11,40 @@ import {
     initShmuSavedUrl, buildShmuSequence, showShmuFrame,
     stopShmuPlay, bindShmuControls, getShmuIndex
 } from './shmu.js';
-import { fetchWeather, fetchJetStream } from './weather.js';
+import { fetchWeather, fetchJetStream, refreshAstroIndexUI } from './weather.js';
 import { fetchKpIndex } from './geomag.js';
 import { updateTwilightCard } from './astro.js';
 import { updateMoonSection } from './moon.js';
 import { drawForecastChart } from './chart.js';
-import { initForecastControls, drawMeteogram } from './forecast.js';
+import { initForecastControls, drawMeteogram, renderDailyCards } from './forecast.js';
 
-function syncPresetButtons(activeKey) {
-    document.querySelectorAll('.preset-btn').forEach(btn => {
-        const isActive = Boolean(activeKey) && btn.dataset.preset === activeKey;
-        btn.classList.toggle('is-active', isActive);
-        if (!isActive) btn.classList.remove('accent-chip');
-    });
+function syncAstroModeButtons() {
+    const isNb = state.astroMode === 'nb';
+    const lrgbBtn = document.getElementById('btn-mode-lrgb');
+    const nbBtn = document.getElementById('btn-mode-nb');
+    if (lrgbBtn) {
+        lrgbBtn.classList.toggle('is-active', !isNb);
+        lrgbBtn.setAttribute('aria-pressed', String(!isNb));
+    }
+    if (nbBtn) {
+        nbBtn.classList.toggle('is-active', isNb);
+        nbBtn.setAttribute('aria-pressed', String(isNb));
+    }
+}
+
+function setAstroMode(mode) {
+    const next = mode === 'nb' ? 'nb' : 'lrgb';
+    if (state.astroMode === next) return;
+    state.astroMode = next;
+    try {
+        localStorage.setItem('astrometeo_mode', next);
+    } catch {
+        // ignore storage errors
+    }
+    syncAstroModeButtons();
+    refreshAstroIndexUI();
+    drawForecastChart();
+    renderDailyCards();
 }
 
 function syncMobileLocationLabels() {
@@ -160,11 +181,13 @@ function bindEvents() {
             if (!PRESETS[key]) return;
             state.currentLoc = { ...PRESETS[key] };
             setPresetActive(key);
-            syncPresetButtons(key);
             setLocSheetOpen(false);
             onLocationChanged();
         });
     });
+
+    document.getElementById('btn-mode-lrgb')?.addEventListener('click', () => setAstroMode('lrgb'));
+    document.getElementById('btn-mode-nb')?.addEventListener('click', () => setAstroMode('nb'));
 
     document.getElementById('mobile-topbar-loc-btn')?.addEventListener('click', () => setLocSheetOpen(true));
     document.getElementById('mobile-hero-loc-btn')?.addEventListener('click', () => setLocSheetOpen(true));
@@ -208,7 +231,6 @@ function bindEvents() {
                     lon: pos.coords.longitude
                 };
                 setPresetActive(null);
-                syncPresetButtons(null);
                 onLocationChanged();
                 showBanner('Poloha bola aktualizovaná (použitý najbližší bod ALADIN).', 'success');
             },
@@ -318,7 +340,7 @@ initShmuSavedUrl();
 initForecastControls();
 bindEvents();
 setPresetActive('kosice');
-syncPresetButtons('kosice');
+syncAstroModeButtons();
 syncMobileLocationLabels();
 updateMobileScrollFX();
 const mapInstance = initMap();

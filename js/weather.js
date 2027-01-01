@@ -1,4 +1,4 @@
-import { ALADIN_DATA_URL, state } from './config.js';
+import { ALADIN_DATA_URL, PRESETS, state } from './config.js';
 import { showBanner, formatTimeHM, formatDateTimeSK, calcAstroIndex } from './ui.js';
 import { WindModule, degToCardinal } from './wind.js';
 import { CloudsModule } from './clouds.js';
@@ -6,6 +6,7 @@ import { drawForecastChart } from './chart.js';
 import { renderForecastModule } from './forecast.js';
 import { renderCloudRings } from './cloud-rings.js';
 import { renderWeatherIcon, resolveWeatherState } from './weather-icons.js';
+import { getMoonAltitudeDeg, getMoonPhaseInfo } from './moon.js';
 
 const STATIONS_DATA_URL = './data/stations.json';
 const MAX_STATION_AGE_MIN = 90;
@@ -165,6 +166,84 @@ function resolveLiveStation(presetKey, stationsData) {
     return null;
 }
 
+function updatePresetSummaries(aladinData, stationsData) {
+    if (!aladinData?.locations || !Array.isArray(aladinData.times_utc)) return;
+    const curIdx = findCurrentHourIndex(aladinData.times_utc);
+
+    for (const [key, preset] of Object.entries(PRESETS)) {
+        const loc = aladinData.locations[key];
+        const row = loc?.hourly?.[curIdx];
+        if (!row) continue;
+
+        const resolvedSt = resolveLiveStation(key, stationsData);
+        const live = resolvedSt?.station || null;
+        const temp = live && typeof live.t === 'number'
+            ? live.t
+            : (typeof row.t === 'number' ? row.t : null);
+        const cloud = typeof row.cc === 'number' ? Math.round(row.cc) : null;
+
+        const tempTxt = temp !== null ? `${temp.toFixed(1)}°` : '--°';
+        const cloudTxt = cloud !== null ? `${cloud}%` : '--%';
+        const srcTag = live ? `SHMÚ ${live.short}` : 'ALADIN';
+        const tooltip = `${preset.name}: ${tempTxt}C • Oblačnosť ${cloudTxt} (${srcTag})`;
+        const cloudCls = cloud === null
+            ? 'text-stone-400'
+            : cloud <= 25
+                ? 'text-emerald-300'
+                : cloud <= 65
+                    ? 'text-amber-300'
+                    : 'text-stone-300/80';
+
+        document.querySelectorAll(`.preset-btn[data-preset="${key}"]`).forEach(btn => {
+            btn.title = tooltip;
+            const metaEl = btn.querySelector('.preset-meta');
+            if (metaEl) {
+                const liveDot = live ? '<span class="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 align-middle"></span>' : '';
+                metaEl.innerHTML = `${liveDot}${tempTxt} · <span class="${cloudCls}">${cloudTxt}</span>`;
+            }
+        });
+    }
+}
+
+export function refreshAstroIndexUI() {
+    const c = state.latestCurrentWeather;
+    const scoreEl = document.getElementById('val-astro-score');
+    const labelEl = document.getElementById('val-astro-label');
+    if (!c || !scoreEl || !labelEl) return;
+
+    const temp = typeof c.temperature_2m === 'number' ? c.temperature_2m : 0;
+    const dewPoint = typeof c.dew_point_2m === 'number' ? c.dew_point_2m : temp;
+    const dewSpread = Math.max(0, temp - dewPoint);
+    const wind = typeof c.wind_speed_10m === 'number' ? c.wind_speed_10m : 0;
+    const cloudTotal = Math.round(c.cloud_cover ?? 0);
+    const cloudLow = Math.round(c.cloud_cover_low ?? 0);
+
+    const now = new Date();
+    const { lat, lon } = state.currentLoc;
+    const moonAlt = getMoonAltitudeDeg(now, lat, lon);
+    const moonIllum = getMoonPhaseInfo(now).illum;
+
+    const score = calcAstroIndex(cloudTotal, cloudLow, dewSpread, wind, {
+        altDeg: moonAlt,
+        illumPct: moonIllum,
+        mode: state.astroMode
+    });
+
+    const moonHeavy = state.astroMode === 'lrgb' && moonAlt > 2 && moonIllum >= 65 && cloudTotal < 40;
+    scoreEl.textContent = `${score}%`;
+
+    if (score >= 75) {
+        scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-emerald-300';
+        labelEl.textContent = state.astroMode === 'nb' ? 'Výborné pre Hα / OIII' : 'Výborné pre LRGB';
+    } else if (score >= 45) {
+        scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-amber-300';
+        labelEl.textContent = moonHeavy ? 'Silný svit Mesiaca' : 'Premenlivé podmienky';
+    } else {
+        scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-rose-300';
+        labelEl.textContent = moonHeavy ? 'Presvetlené Mesiacom' : 'Nevhodné / Zamračené';
+    }
+}
+
 export async function loadAladinData(force = false) {
     if (state.aladinData && !force) return state.aladinData;
     if (aladinFetchPromise && !force) return aladinFetchPromise;
@@ -322,6 +401,8 @@ export async function fetchWeather(force = false) {
 
         const data = aladinRes.value;
         const stationsData = stationsRes.status === 'fulfilled' ? stationsRes.value : null;
+
+        updatePresetSummaries(data, stationsData);
 
         const { key, loc, distKm } = resolveAladinLocation(data.locations, state.currentLoc);
         if (!loc || !Array.isArray(loc.hourly) || !loc.hourly.length) {
@@ -636,23 +717,7 @@ function renderCurrentWeather(c, stationsData) {
     }
 
     updateStationMetaBox(c, stationsData);
-
-    const score = calcAstroIndex(cloudTotal, cloudLow, dewSpread, wind);
-    const scoreEl = document.getElementById('val-astro-score');
-    const labelEl = document.getElementById('val-astro-label');
-    if (scoreEl && labelEl) {
-        scoreEl.textContent = `${score}%`;
-        if (score >= 75) {
-            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-emerald-300';
-            labelEl.textContent = 'Výborné na pozorovanie';
-        } else if (score >= 45) {
-            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-amber-300';
-            labelEl.textContent = 'Premenlivé podmienky';
-        } else {
-            scoreEl.className = 'font-display text-3xl sm:text-4xl font-bold leading-none text-rose-300';
-            labelEl.textContent = 'Nevhodné / Zamračené';
-        }
-    }
+    refreshAstroIndexUI();
 }
 
 export async function fetchJetStream() {

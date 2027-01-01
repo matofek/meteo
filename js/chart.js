@@ -1,5 +1,6 @@
 import { state } from './config.js';
 import { getSunPosition } from './astro.js';
+import { getMoonAltitudeDeg, getMoonPhaseInfo } from './moon.js';
 import { calcAstroIndex } from './ui.js';
 
 export function drawForecastChart() {
@@ -16,7 +17,7 @@ export function drawForecastChart() {
 
     const dpr = window.devicePixelRatio || 1;
     const cssWidth = Math.max(540, canvas.parentElement.clientWidth || 540);
-    const cssHeight = 195;
+    const cssHeight = 200;
     canvas.width = cssWidth * dpr;
     canvas.height = cssHeight * dpr;
 
@@ -30,11 +31,20 @@ export function drawForecastChart() {
     const stepX = plotW / (count - 1);
 
     const yPct = v => padT + plotH - (Math.max(0, Math.min(100, v)) / 100) * plotH;
+    // Výška Mesiaca 0°..75° mapovaná na výšku grafu (max v Košiciach ~70°)
+    const yMoonAlt = alt => padT + plotH - (Math.max(0, Math.min(75, alt)) / 75) * plotH;
+
+    const { lat, lon } = state.currentLoc;
+    const moonSamples = [];
 
     for (let i = 0; i < count; i++) {
         const idx = start + i;
         const dt = new Date(utcList[idx]);
-        const sunAlt = getSunPosition(dt, state.currentLoc.lat, state.currentLoc.lon).altitudeDeg;
+        const sunAlt = getSunPosition(dt, lat, lon).altitudeDeg;
+        const moonAlt = getMoonAltitudeDeg(dt, lat, lon);
+        const moonIllum = getMoonPhaseInfo(dt).illum;
+        moonSamples.push({ x: padL + i * stepX, alt: moonAlt, illum: moonIllum });
+
         if (sunAlt <= 0) {
             const x = padL + i * stepX;
             const bx = Math.max(padL, x - stepX / 2);
@@ -44,6 +54,7 @@ export function drawForecastChart() {
         }
     }
 
+    // Mriežka
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
     ctx.lineWidth = 1;
     ctx.font = '10px "JetBrains Mono", monospace';
@@ -58,6 +69,61 @@ export function drawForecastChart() {
         ctx.fillText(`${pct}%`, padL - 5, y + 3);
     }
 
+    // Oblúk výšky Mesiaca nad obzorom (jemná výplň + prerušovaná línia)
+    if (moonSamples.some(m => m.alt > 0)) {
+        const avgIllum = moonSamples.reduce((a, m) => a + m.illum, 0) / moonSamples.length;
+        const fillAlpha = 0.04 + (avgIllum / 100) * 0.10;
+
+        ctx.save();
+        ctx.beginPath();
+        let inArc = false;
+        for (let i = 0; i < moonSamples.length; i++) {
+            const m = moonSamples[i];
+            if (m.alt > 0) {
+                if (!inArc) {
+                    inArc = true;
+                    ctx.moveTo(m.x, padT + plotH);
+                    ctx.lineTo(m.x, yMoonAlt(m.alt));
+                } else {
+                    ctx.lineTo(m.x, yMoonAlt(m.alt));
+                }
+            } else if (inArc) {
+                ctx.lineTo(moonSamples[i - 1].x, padT + plotH);
+                ctx.closePath();
+                inArc = false;
+            }
+        }
+        if (inArc) {
+            ctx.lineTo(moonSamples[moonSamples.length - 1].x, padT + plotH);
+            ctx.closePath();
+        }
+        ctx.fillStyle = `rgba(231, 177, 143, ${fillAlpha.toFixed(3)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        let drawing = false;
+        for (let i = 0; i < moonSamples.length; i++) {
+            const m = moonSamples[i];
+            if (m.alt > 0) {
+                const y = yMoonAlt(m.alt);
+                if (!drawing) {
+                    ctx.moveTo(m.x, y);
+                    drawing = true;
+                } else {
+                    ctx.lineTo(m.x, y);
+                }
+            } else {
+                drawing = false;
+            }
+        }
+        ctx.strokeStyle = 'rgba(231, 177, 143, 0.78)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([2, 3]);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // Nízka oblačnosť (stĺpce)
     const barW = Math.max(3, Math.min(14, stepX * 0.55));
     for (let i = 0; i < count; i++) {
         const idx = start + i;
@@ -70,6 +136,7 @@ export function drawForecastChart() {
         }
     }
 
+    // Stredná oblačnosť
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
         const x = padL + i * stepX;
@@ -80,6 +147,7 @@ export function drawForecastChart() {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
+    // Vysoká oblačnosť (cirrus)
     ctx.save();
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
@@ -93,6 +161,7 @@ export function drawForecastChart() {
     ctx.stroke();
     ctx.restore();
 
+    // Celková oblačnosť
     ctx.beginPath();
     for (let i = 0; i < count; i++) {
         const x = padL + i * stepX;
@@ -103,6 +172,7 @@ export function drawForecastChart() {
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
+    // Spodný pásik Astro Indexu (reaguje na LRGB / Hα+OIII + Mesiac) + časová os
     const stripY = padT + plotH + 6;
     ctx.textAlign = 'center';
     for (let i = 0; i < count; i++) {
@@ -110,11 +180,13 @@ export function drawForecastChart() {
         const x = padL + i * stepX;
         const t = h.temperature_2m?.[idx] ?? 5;
         const dp = h.dew_point_2m?.[idx] ?? t;
+        const ms = moonSamples[i];
         const astro = calcAstroIndex(
             h.cloud_cover?.[idx] ?? 0,
             h.cloud_cover_low?.[idx] ?? 0,
             Math.max(0, t - dp),
-            h.wind_speed_10m?.[idx] ?? 0
+            h.wind_speed_10m?.[idx] ?? 0,
+            { altDeg: ms.alt, illumPct: ms.illum, mode: state.astroMode }
         );
 
         const bx = Math.max(padL, x - stepX / 2);

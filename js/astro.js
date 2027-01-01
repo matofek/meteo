@@ -1,5 +1,6 @@
 import { RAD, DEG, state } from './config.js';
 import { formatTimeHM } from './ui.js';
+import { getMoonAltitudeDeg, getMoonPhaseInfo, MOON_HORIZON_DEG } from './moon.js';
 
 function toJulianDate(date) {
     return date.getTime() / 86400000 + 2440587.5;
@@ -64,6 +65,57 @@ function findCrossing(startMs, endMs, thresholdDeg, goingDown, lat, lon) {
     return null;
 }
 
+function bisectMoonHorizon(loMs, hiMs, rising, lat, lon) {
+    let lo = loMs;
+    let hi = hiMs;
+    for (let k = 0; k < 10; k++) {
+        const mid = (lo + hi) / 2;
+        const alt = getMoonAltitudeDeg(new Date(mid), lat, lon);
+        if (rising ? alt < MOON_HORIZON_DEG : alt > MOON_HORIZON_DEG) lo = mid;
+        else hi = mid;
+    }
+    return (lo + hi) / 2;
+}
+
+function calcMoonlessSegments(startMs, endMs, lat, lon) {
+    const stepMs = 5 * 60 * 1000;
+    const segments = [];
+    let prevT = startMs;
+    let prevDark = getMoonAltitudeDeg(new Date(prevT), lat, lon) < MOON_HORIZON_DEG;
+    let curStart = prevDark ? startMs : null;
+
+    for (let t = startMs + stepMs; t <= endMs + stepMs - 1; t += stepMs) {
+        const sampleT = Math.min(t, endMs);
+        const isDark = getMoonAltitudeDeg(new Date(sampleT), lat, lon) < MOON_HORIZON_DEG;
+
+        if (prevDark && !isDark) {
+            const cross = bisectMoonHorizon(prevT, sampleT, true, lat, lon);
+            if (curStart !== null && cross - curStart >= 60000) {
+                segments.push([curStart, cross]);
+            }
+            curStart = null;
+        } else if (!prevDark && isDark) {
+            curStart = bisectMoonHorizon(prevT, sampleT, false, lat, lon);
+        }
+
+        prevT = sampleT;
+        prevDark = isDark;
+        if (sampleT >= endMs) break;
+    }
+
+    if (curStart !== null && endMs - curStart >= 60000) {
+        segments.push([curStart, endMs]);
+    }
+    return segments;
+}
+
+function formatDurationHM(mins) {
+    const m = Math.max(0, Math.round(mins));
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    return `${h}h ${String(rem).padStart(2, '0')}m`;
+}
+
 export function updateTwilightCard() {
     const { lat, lon } = state.currentLoc;
     const now = new Date();
@@ -99,12 +151,40 @@ export function updateTwilightCard() {
     const durEl = document.getElementById('val-dark-duration');
     if (durEl) {
         if (astroDarkStart && astroDarkEnd) {
-            const mins = Math.max(0, Math.round((astroDarkEnd - astroDarkStart) / 60000));
-            const h = Math.floor(mins / 60);
-            const m = mins % 60;
-            durEl.textContent = `${h}h ${String(m).padStart(2, '0')}m`;
+            const mins = (astroDarkEnd - astroDarkStart) / 60000;
+            durEl.textContent = formatDurationHM(mins);
         } else {
             durEl.textContent = 'Biele noci';
+        }
+    }
+
+    // Okno čistej astronomickej tmy bez Mesiaca
+    const moonlessEl = document.getElementById('val-moonless-window');
+    if (moonlessEl) {
+        if (astroDarkStart && astroDarkEnd) {
+            const startMs = astroDarkStart.getTime();
+            const endMs = astroDarkEnd.getTime();
+            const totalMins = (endMs - startMs) / 60000;
+            const segs = calcMoonlessSegments(startMs, endMs, lat, lon);
+            const moonlessMins = segs.reduce((acc, [a, b]) => acc + (b - a) / 60000, 0);
+
+            if (!segs.length || moonlessMins < 5) {
+                const midMoon = getMoonPhaseInfo(new Date((startMs + endMs) / 2));
+                moonlessEl.textContent = `Mesiac celú noc (${midMoon.illum}%)`;
+                moonlessEl.className = midMoon.illum >= 60 ? 'text-rose-300 font-semibold' : 'text-amber-300 font-semibold';
+            } else if (moonlessMins >= totalMins - 4) {
+                moonlessEl.textContent = `celú noc (${formatDurationHM(totalMins)})`;
+                moonlessEl.className = 'text-emerald-300 font-semibold';
+            } else {
+                const rangeTxt = segs
+                    .map(([a, b]) => `${formatTimeHM(new Date(a))}–${formatTimeHM(new Date(b))}`)
+                    .join(', ');
+                moonlessEl.textContent = `${rangeTxt} (${formatDurationHM(moonlessMins)})`;
+                moonlessEl.className = moonlessMins >= 180 ? 'text-emerald-300 font-semibold' : 'text-amber-300 font-semibold';
+            }
+        } else {
+            moonlessEl.textContent = 'Biele noci';
+            moonlessEl.className = 'text-stone-400';
         }
     }
 
@@ -113,16 +193,16 @@ export function updateTwilightCard() {
     if (badgeEl) {
         if (sunNow <= -18) {
             badgeEl.textContent = 'Astro tma';
-            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-400/50 text-indigo-200';
+            badgeEl.className = 'text-indigo-300 font-semibold';
         } else if (sunNow <= -12) {
             badgeEl.textContent = 'Astro súmrak';
-            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-500/40 text-sky-300';
+            badgeEl.className = 'text-sky-300 font-semibold';
         } else if (sunNow <= 0) {
             badgeEl.textContent = 'Súmrak';
-            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300';
+            badgeEl.className = 'text-heartCore font-semibold';
         } else {
             badgeEl.textContent = `Deň (${sunNow.toFixed(0)}°)`;
-            badgeEl.className = 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-700/60 border border-slate-600 text-slate-300';
+            badgeEl.className = 'text-stone-300 font-semibold';
         }
     }
 }

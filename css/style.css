@@ -102,6 +102,27 @@ body {
     border: 1px solid rgba(231, 177, 143, 0.14);
 }
 
+/* --- PREPÍNAČ REŽIMU FOTENIA (LRGB / Hα·OIII) --- */
+.astro-mode-btn {
+    background: transparent;
+    border: none;
+    border-bottom: 1.5px solid transparent;
+    padding: 0.1rem 0.05rem;
+    color: rgba(230, 218, 211, 0.55);
+    letter-spacing: 0.04em;
+    transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.astro-mode-btn:hover {
+    color: #fff5ee;
+}
+
+.astro-mode-btn.is-active {
+    color: var(--heart-core);
+    border-bottom-color: var(--heart-core);
+    font-weight: 700;
+}
+
 /* --- MOBILNÁ HORNÁ LIŠTA (HyperOS štýl) --- */
 .mobile-topbar {
     position: fixed;
@@ -214,18 +235,34 @@ body.night-vision #mobile-night-trigger {
     to { transform: translate3d(0, 0, 0); }
 }
 
-/* Tlačidlá lokalít: v bottom sheete pohodlné pill dlaždice */
+/* Tlačidlá lokalít: v bottom sheete dvojriadkové dlaždice (názov + teplota/oblačnosť) */
 #mobile-loc-sheet .preset-btn {
-    min-height: 44px;
-    border-radius: 14px;
+    min-height: 54px;
+    border-radius: 16px;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(231, 177, 143, 0.14);
-    color: rgba(244, 236, 231, 0.85);
-    font-size: 0.85rem;
-    font-weight: 500;
-    padding: 0.5rem 0.75rem;
+    color: rgba(244, 236, 231, 0.88);
+    padding: 0.5rem 0.7rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
     text-align: center;
     transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+#mobile-loc-sheet .preset-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.15;
+}
+
+#mobile-loc-sheet .preset-meta {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.68rem;
+    color: rgba(230, 218, 211, 0.72);
+    line-height: 1.1;
 }
 
 #mobile-loc-sheet .preset-btn.is-active,
@@ -233,7 +270,6 @@ body.night-vision #mobile-night-trigger {
     background: linear-gradient(135deg, rgba(152, 88, 75, 0.48), rgba(196, 131, 103, 0.28)) !important;
     border: 1px solid rgba(231, 177, 143, 0.52) !important;
     color: #fff5ee !important;
-    font-weight: 600;
 }
 
 /* Rýchly horizontálny pás lokalít na mobile / úzkom okne (< 1024 px) */
@@ -343,7 +379,7 @@ body.night-vision #mobile-night-trigger {
     text-shadow: 0 2px 16px rgba(0, 0, 0, 0.78), 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
-/* --- DESKTOP (>= 1024px): pôvodná 12-stĺpcová mriežka a hero karta s pätičkou --- */
+/* --- DESKTOP (>= 1024px): 12-stĺpcová mriežka a hero karta s pätičkou --- */
 @media (min-width: 1024px) {
     .nebula-bg-sharp {
         background-image:

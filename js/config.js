@@ -14,6 +14,14 @@ export const RAD = Math.PI / 180;
 export const DEG = 180 / Math.PI;
 export const SYNODIC_MONTH = 29.530588853;
 
+function loadSavedAstroMode() {
+    try {
+        return localStorage.getItem('astrometeo_mode') === 'nb' ? 'nb' : 'lrgb';
+    } catch {
+        return 'lrgb';
+    }
+}
+
 export const state = {
     currentLoc: { ...PRESETS.kosice },
     resolvedLocKey: 'kosice',
@@ -23,6 +31,7 @@ export const state = {
     hourlyData: null,
     dailyData: null,
     forecastRange: '48h', // '48h' | '72h' | 'day:0'..'day:3'
+    astroMode: loadSavedAstroMode(), // 'lrgb' | 'nb'
     latestCurrentWeather: null,
     latestJetStreamMs: null,
     latestWindShearMs: null,
